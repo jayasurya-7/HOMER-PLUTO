@@ -1,0 +1,67 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!78 &1
+TagManager:
+  serializedVersion: 2
+  tags:
+  - TopCollider
+  - BottomCollider
+  - Top
+  - Bottom
+  - Target
+  - Enemy
+  - ShowOnPause
+  - hideOnFinish
+  - PlayerBound
+  - targetPointer
+  - ShowOnFinish
+  - ReminderPanel
+  - detailViewer
+  - Rain
+  - Ground
+  layers:
+  - Default
+  - TransparentFX
+  - Ignore Raycast
+  - 
+  - Water
+  - UI
+  - 
+  - 
+  - 
+  - 
+  - 
+  - 
+  - 
+  - 
+  - 
+  - 
+  - 
+  - 
+  - 
+  - 
+  - 
+  - 
+  - 
+  - 
+  - 
+  - 
+  - 
+  - 
+  - 
+  - 
+  - 
+  - 
+  m_SortingLayers:
+  - name: Default
+    uniqueID: 0
+    locked: 0
+  - name: Background
+    uniqueID: 3337055853
+    locked: 0
+  - name: MidGround
+    uniqueID: 2846337845
+    locked: 0
+  - name: ForeGround
+    uniqueID: 2414695357
+    locked: 0

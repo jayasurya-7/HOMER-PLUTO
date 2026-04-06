@@ -1,0 +1,72 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1045 &1
+EditorBuildSettings:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Scenes:
+  - enabled: 0
+    path: Assets/Scenes/LOGIN.unity
+    guid: c71930581f81f6d4798d7e265186cc6e
+  - enabled: 1
+    path: Assets/Scenes/MAIN.unity
+    guid: 6ca3db99d91ceea4ca68eb55d0550929
+  - enabled: 0
+    path: Assets/Scenes/GETCONFIG.unity
+    guid: acf265e6ed4c9a04089f4e04fb205d6b
+  - enabled: 1
+    path: Assets/Scenes/plutoDiagnostics.unity
+    guid: ae638c7fbc692d246bd295bc93aab8a6
+  - enabled: 1
+    path: Assets/Scenes/AAN.unity
+    guid: e4566bcb5dba8834dbba39a5ab92d390
+  - enabled: 1
+    path: Assets/Scenes/CHMECH.unity
+    guid: 066c3fcbb81e1cc4f804ee26f774bb16
+  - enabled: 1
+    path: Assets/Scenes/CALIB.unity
+    guid: fa25faef0f7f123479be76a94361a6fd
+  - enabled: 1
+    path: Assets/Scenes/CHGAME.unity
+    guid: a290ee357065774418c4a6ac7ae6091e
+  - enabled: 1
+    path: Assets/Scenes/ASSESS.unity
+    guid: fb3e1b235c67ddb4d836b05585e9b29d
+  - enabled: 1
+    path: Assets/Scenes/ASSISTPROFILE.unity
+    guid: 4c6ff9c09ed83b344893754d14998d1b
+  - enabled: 1
+    path: Assets/Games/HAT-CV/_Scenes/HATCV.unity
+    guid: 074187bd057527448ba1ad4459177e36
+  - enabled: 1
+    path: Assets/Games/Ping Pong/Scenes/PONGMENU.unity
+    guid: 3638c2108d2f16d4882a47f92c783028
+  - enabled: 1
+    path: Assets/Games/Ping Pong/Scenes/PONGGAME.unity
+    guid: 4b77c98744c57af4cb95daab049a8905
+  - enabled: 1
+    path: Assets/Games/FlappyBirdStyleAssets/Scenes/TUK.unity
+    guid: 9fc0d4010bbf28b4594072e72b8655ab
+  - enabled: 1
+    path: Assets/Games/Hatrick/_Scenes/HAT.unity
+    guid: 74449f2fed57eb24dbd6d02c5ed4b309
+  - enabled: 1
+    path: Assets/Games/RNR/Assets/Scenes/RNRMENU.unity
+    guid: 70520b50366b6524fb08e950607a6c24
+  - enabled: 1
+    path: Assets/Games/RNR/Assets/Scenes/RNR.unity
+    guid: 8c9cfa26abfee488c85f1582747f6a02
+  - enabled: 1
+    path: Assets/Games/FruitBasket/scenes/FRUITBASKETS.unity
+    guid: aad41eb3085644546a9aa4b2a5bcee92
+  - enabled: 1
+    path: Assets/Scenes/SUMM.unity
+    guid: 9ea6557cdd4880041a1be37a80a05e30
+  - enabled: 1
+    path: Assets/Scenes/DATAUPLOAD.unity
+    guid: 0729e0a8a0114454d8d67cca0c87d508
+  - enabled: 1
+    path: Assets/Scenes/CONFIG.unity
+    guid: 5acedfc7e9c3b7248a5a88c47481d77e
+  m_configObjects: {}
+  m_UseUCBPForAssetBundles: 0
