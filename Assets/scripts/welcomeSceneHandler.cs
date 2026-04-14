@@ -30,7 +30,9 @@ public class welcomSceneHandler : MonoBehaviour
     void Start()
     {
 
-        if (!Directory.Exists(DataManager.basePath)) 
+        if (!AppData.isNRSVersion)
+        {
+            if (!Directory.Exists(DataManager.basePath)) 
         {
             SceneManager.LoadScene("CONFIG");
             return;
@@ -53,6 +55,7 @@ public class welcomSceneHandler : MonoBehaviour
         {
             SceneManager.LoadScene("CONFIG");
             return;
+        }
         }
 
         

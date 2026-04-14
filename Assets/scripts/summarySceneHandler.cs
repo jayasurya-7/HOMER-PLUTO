@@ -265,7 +265,18 @@ public class summarySceneHandler : MonoBehaviour
         {
             
             ConnectToRobot.disconnect();
+            if (AppData.isNRSVersion)
+            {
+                Application.Quit();
+
+            #if UNITY_EDITOR
+                        UnityEditor.EditorApplication.isPlaying = false;
+            #endif
+            }
+            else
+            {
             SceneManager.LoadScene("DATAUPLOAD");
+            }
         });
     }
    

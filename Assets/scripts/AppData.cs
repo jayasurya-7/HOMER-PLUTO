@@ -24,7 +24,9 @@ public partial class AppData
     public static string COMPort = DataManager.getLapConfig();// D1- COM6 ,D2 - COM4, D5 - COM5, D7 - COM4, D8 - COM5, D9 - COM5 
 
     public string annotation{ get; set;}="";
+    public static bool isNRSVersion = true;
     // What is this used for?
+    
     public string _dataLogDir = null;
 
     // Property with default fallback
@@ -181,6 +183,7 @@ public partial class AppData
     public void setUser(string user){
         userID = user;
         UnityEngine.Debug.Log($" id : {userID}");
+        DataManager.setUserId(userID);
     }
 
     public void SetGame(string gameName)
