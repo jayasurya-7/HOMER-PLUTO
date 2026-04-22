@@ -66,6 +66,15 @@ public class MechanismSceneHandler : MonoBehaviour
     void Update()
     {
         PlutoComm.sendHeartbeat();
+
+         if (Input.GetKey(KeyCode.LeftControl) &&
+            Input.GetKey(KeyCode.LeftShift) &&
+            Input.GetKeyDown(KeyCode.X)) // magic key combo
+        {
+            SceneManager.LoadScene("PLANSETUP");
+            AppData.isPlanSetup =true;
+            Debug.Log("Key pressed");
+        }
         // Check if a scene change is needed.
         if (changeScene == true)
         {

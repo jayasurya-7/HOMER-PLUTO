@@ -1172,6 +1172,162 @@ public class PlutoUserData
 
 
 
+public static class ConfigData
+{
+    // =========================
+    // STATIC DATA (loaded once)
+    // =========================
+    public static string HomerID;
+    public static string StartDate;
+    public static string EndDate;
+    public static string TrainingSide;
+    public static string Location;
+    public static string Group;
+
+    // =========================
+    // EDITABLE DATA (runtime)
+    // =========================
+    public static int WFE;
+    public static int WURD;
+    public static int FPS;
+    public static int HOC;
+
+    public static int FME1Time;
+    public static int FME2Time;
+
+    public static int FME1ID = -1;
+    public static int FME2ID = -1;
+
+    public static int TotalTime;
+
+    private static DataTable cachedTable;
+
+    // =========================
+    // LOAD FROM CSV
+    // =========================
+    public static void LoadFromConfig(string path)
+    {
+        cachedTable = DataManager.loadCSV(path);
+
+        if (cachedTable == null || cachedTable.Rows.Count == 0)
+        {
+            Debug.LogError("Config file empty or missing");
+            return;
+        }
+
+        DataRow row = cachedTable.Rows[cachedTable.Rows.Count - 1];
+
+        // STATIC DATA (never change)
+        HomerID = row["HomerID"].ToString();
+        StartDate = row["StartDate"].ToString();
+        EndDate = row["EndDate"].ToString();
+        TrainingSide = row["TrainingSide"].ToString();
+        Location = row["Location"].ToString();
+        Group = row["Group"].ToString();
+
+        // EDITABLE DATA
+        int.TryParse(row["WFE"].ToString(), out WFE);
+        int.TryParse(row["WURD"].ToString(), out WURD);
+        int.TryParse(row["FPS"].ToString(), out FPS);
+        int.TryParse(row["HOC"].ToString(), out HOC);
+
+        int.TryParse(row["FME1"].ToString(), out FME1Time);
+        int.TryParse(row["FME2"].ToString(), out FME2Time);
+
+        int.TryParse(row["FME1ID"].ToString(), out FME1ID);
+        int.TryParse(row["FME2ID"].ToString(), out FME2ID);
+
+        CalculateTotalTime();
+
+        Debug.Log("Config loaded into session");
+    }
+
+    // =========================
+    // UPDATE METHODS
+    // =========================
+    public static void SetFME1(int index)
+    {
+        if (index == FME2ID)
+        {
+            Debug.LogWarning("FME1 cannot be same as FME2");
+            return;
+        }
+
+        FME1ID = index;
+    }
+
+    public static void SetFME2(int index)
+    {
+        if (index == FME1ID)
+        {
+            Debug.LogWarning("FME2 cannot be same as FME1");
+            return;
+        }
+
+        FME2ID = index;
+    }
+
+    public static void SetTimes(int wfe, int wurd, int fps, int hoc, int fme1, int fme2)
+    {
+        WFE = wfe;
+        WURD = wurd;
+        FPS = fps;
+        HOC = hoc;
+        FME1Time = fme1;
+        FME2Time = fme2;
+
+        CalculateTotalTime();
+    }
+
+    private static void CalculateTotalTime()
+    {
+        TotalTime = WFE + WURD + FPS + HOC + FME1Time + FME2Time;
+    }
+
+    // =========================
+    // SAVE TO CSV
+    // =========================
+    public static void SaveToConfig(string path)
+    {
+        if (cachedTable == null || cachedTable.Rows.Count == 0)
+        {
+            Debug.LogError("No cached config to save");
+            return;
+        }
+
+        DataRow row = cachedTable.Rows[cachedTable.Rows.Count - 1];
+
+        row["WFE"] = WFE.ToString();
+        row["WURD"] = WURD.ToString();
+        row["FPS"] = FPS.ToString();
+        row["HOC"] = HOC.ToString();
+
+        row["FME1"] = FME1Time.ToString();
+        row["FME2"] = FME2Time.ToString();
+
+        row["FME1ID"] = FME1ID.ToString();
+        row["FME2ID"] = FME2ID.ToString();
+
+        row["TotalTime"] = TotalTime.ToString();
+
+        DataManager.saveCSV(cachedTable, path);
+
+        Debug.Log("Config saved from session");
+    }
+
+    // =========================
+    // RESET (optional)
+    // =========================
+    public static void ResetSession()
+    {
+        FME1ID = -1;
+        FME2ID = -1;
+        WFE = WURD = FPS = HOC = 0;
+        FME1Time = FME2Time = 0;
+        TotalTime = 0;
+    }
+}
+
 public class PlutoGame
 {
     public string name { get; private set; } = null;

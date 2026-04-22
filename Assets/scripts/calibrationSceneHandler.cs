@@ -201,7 +201,15 @@ public class calibrationSceneHandler : MonoBehaviour
 
     private void OnExitButtonClicked()
     {
+        if (AppData.isPlanSetup)
+        {
+        SceneManager.LoadScene("PLANSETUP");
+
+        }
+        else
+        {
         SceneManager.LoadScene(prevScene);
+        }
     }
 
     private void OnDestroy()

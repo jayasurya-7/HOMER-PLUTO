@@ -17,10 +17,10 @@ public class AROMsceneHandler : MonoBehaviour
     public TMP_Text insText;
     public TMP_Text cText;
     public TMP_Text relaxText;
-
+    public TMP_Text feedbackText;
     public TMP_Text jointAngle;
     public TMP_Text jointAngleHoc;
-
+    public TMP_Text directionArrow; // "→" or "←"
     private int _linx, _rinx;
     private float _tmin = 0f, _tmax  =0f;
 
@@ -47,6 +47,19 @@ public class AROMsceneHandler : MonoBehaviour
          new string[] { "", "" },
          new string[] { "", "" }
      };
+
+
+     // --- REAL-TIME TRACKING ---
+    private float lastAngle = 0f;
+    private float lastDirection = 0f;
+
+    private float forwardLimit = 0f;
+    private float backwardLimit = 0f;
+
+    private int forwardReversals = 0;
+    private int backwardReversals = 0;
+
+    private float directionThreshold = 0.5f;
 
     void Start()
     {
@@ -156,6 +169,7 @@ public class AROMsceneHandler : MonoBehaviour
                 relaxText.text = FormatRelaxText(AppData.Instance.selectedMechanism.oldRom.promMin, AppData.Instance.selectedMechanism.oldRom.promMax);
                 break;
             case AssessStates.ASSESS:
+                TrackAROMWithFeedback();
                 startButton.SetActive(false);
                 _tmin = aromSlider.minAng;
                 _tmax = aromSlider.maxAng;
@@ -224,15 +238,117 @@ public class AROMsceneHandler : MonoBehaviour
             $"Prev AROM: {(int)min} : {(int)max} ({(int)(max - min)}°)";
     }
 
+    // public void startAssessment()
+    // {
+    //     _state = AssessStates.ASSESS;
+    //     aromSlider.minAng = 0;
+    //     aromSlider.maxAng = 0;
+    //     aromSlider.startAssessment(PlutoComm.angle);
+    //     aromSlider.UpdateMinMaxvalues = true;
+    // }
+
     public void startAssessment()
+{
+    _state = AssessStates.ASSESS;
+
+    float startAngle = PlutoComm.angle;
+
+    lastAngle = startAngle;
+    forwardLimit = startAngle;
+    backwardLimit = startAngle;
+    lastDirection = 0;
+
+    forwardReversals = 0;
+    backwardReversals = 0;
+
+    aromSlider.minAng = startAngle;
+    aromSlider.maxAng = startAngle;
+
+    aromSlider.startAssessment(startAngle);
+    aromSlider.UpdateMinMaxvalues = false; // ❗ disable old logic
+}
+
+void TrackAROMWithFeedback()
+{
+    float currentAngle = PlutoComm.angle;
+    float delta = currentAngle - lastAngle;
+
+    if (Mathf.Abs(delta) < directionThreshold)
+        return;
+
+    float currentDirection = Mathf.Sign(delta);
+
+    // ===== DIRECTION UI =====
+    if (directionArrow != null)
+        directionArrow.text = currentDirection > 0 ? "→" : "←";
+
+    // ===== REVERSAL DETECTION =====
+    if (lastDirection != 0 && currentDirection != lastDirection)
     {
-        _state = AssessStates.ASSESS;
-        aromSlider.minAng = 0;
-        aromSlider.maxAng = 0;
-        aromSlider.startAssessment(PlutoComm.angle);
-        aromSlider.UpdateMinMaxvalues = true;
+        if (lastDirection > 0)
+        {
+            forwardLimit = lastAngle;
+            forwardReversals++;
+        }
+        else
+        {
+            backwardLimit = lastAngle;
+            backwardReversals++;
+        }
     }
 
+    lastDirection = currentDirection;
+    lastAngle = currentAngle;
+
+    // ===== UPDATE AROM RANGE =====
+    aromSlider.minAng = backwardLimit;
+    aromSlider.maxAng = forwardLimit;
+
+    // ===== REAL-TIME FEEDBACK =====
+    UpdateRealtimeFeedback(currentDirection, currentAngle);
+}
+void UpdateRealtimeFeedback(float direction, float currentAngle)
+{
+    if (feedbackText == null) return;
+
+    float forwardGap = Mathf.Abs(forwardLimit - currentAngle);
+    float backwardGap = Mathf.Abs(currentAngle - backwardLimit);
+
+    // ===== MAIN COACHING LOGIC =====
+
+    if (forwardReversals < 1 || backwardReversals < 1)
+    {
+        feedbackText.text = "Move both directions fully ↔";
+        return;
+    }
+
+    if (direction > 0) // moving forward
+    {
+        if (forwardGap < 5f)
+            feedbackText.text = "Good! Now go back ←";
+        else
+            feedbackText.text = "Go further →";
+    }
+    else // moving backward
+    {
+        if (backwardGap < 5f)
+            feedbackText.text = "Good! Now go forward →";
+        else
+            feedbackText.text = "Come back fully ←";
+    }
+
+    // ===== ADVANCED FEEDBACK =====
+
+    if (forwardReversals >= 2 && backwardReversals >= 2)
+    {
+        feedbackText.text = "Great! Keep oscillating 👌";
+    }
+
+    if (Mathf.Abs(forwardLimit - backwardLimit) < 10f)
+    {
+        feedbackText.text = "Try increasing your range";
+    }
+}
     private void UpdateStatusText()
     {
         if (AppData.Instance.selectedMechanism.IsMechanism("HOC") == false)
