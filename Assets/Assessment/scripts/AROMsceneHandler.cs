@@ -2,6 +2,7 @@
 using UnityEngine;
 using TMPro;
 using TS.DoubleSlider;
+using Mono.Cecil.Cil;
 
 
 public class AROMsceneHandler : MonoBehaviour
@@ -9,7 +10,8 @@ public class AROMsceneHandler : MonoBehaviour
     enum AssessStates
     {
         INIT,
-        ASSESS
+        ASSESS,
+        AROM_LOCKED
     };
     private bool isButtonPressed = false;
     public TMP_Text lText;
@@ -28,6 +30,7 @@ public class AROMsceneHandler : MonoBehaviour
     public GameObject startButton;
     public GameObject CurrPositioncursor;
     public GameObject CurrPositioncursorHoc;
+    public UnityEngine.UI.Image aromLockedImage; // Reference to change background color
 
     private AssessStates _state;
 
@@ -56,10 +59,15 @@ public class AROMsceneHandler : MonoBehaviour
     private float forwardLimit = 0f;
     private float backwardLimit = 0f;
 
-    private int forwardReversals = 0;
+private int forwardReversals = 0;
     private int backwardReversals = 0;
 
-    private float directionThreshold = 0.5f;
+    // Hybrid adaptive threshold parameters
+    private const float THRESHOLD_MIN = 2f;      // Minimum threshold (filters jitter)
+    private const float THRESHOLD_MAX = 15f;     // Maximum threshold (prevents false reversals)
+    private const float THRESHOLD_PERCENT = 0.15f; // 15% of range
+
+    private float directionThreshold = 2f;
 
     void Start()
     {
@@ -75,13 +83,17 @@ public class AROMsceneHandler : MonoBehaviour
         InitializeAssessment();
     }
 
-    public void InitializeAssessment()
+public void InitializeAssessment()
     {
         // Disable control.
         PlutoComm.setControlType("NONE");
 
         // Disble the button to move to the next assessment.
         nextButton.SetActive(false);
+
+        // Reset image color
+        if (aromLockedImage != null)
+            aromLockedImage.color = Color.white;
 
         // Update the min and max values.
         angLimit = AppData.Instance.selectedMechanism.IsMechanism("HOC") ? PlutoComm.CALIBANGLE[PlutoComm.mechanism] +10.0f: PlutoComm.MECHOFFSETVALUE[PlutoComm.mechanism]+10.0f;
@@ -152,7 +164,7 @@ public class AROMsceneHandler : MonoBehaviour
         }
     }
 
-    void runaAssessmentStateMachine()
+void runaAssessmentStateMachine()
     {
         CurrPositioncursor.SetActive(true);
         CurrPositioncursorHoc.SetActive(AppData.Instance.selectedMechanism.IsMechanism("HOC"));
@@ -170,34 +182,116 @@ public class AROMsceneHandler : MonoBehaviour
                 break;
             case AssessStates.ASSESS:
                 TrackAROMWithFeedback();
-                startButton.SetActive(false);
                 _tmin = aromSlider.minAng;
                 _tmax = aromSlider.maxAng;
-                relaxText.text = FormatRelaxText(AppData.Instance.selectedMechanism.oldRom.aromMin, AppData.Instance.selectedMechanism.oldRom.aromMax);
+                startButton.SetActive(false);
+                
+                // Show current exploration status
+                float assessMin = aromSlider.minAng;
+                float assessMax = aromSlider.maxAng;
+                float assessDisplayMin = AppData.Instance.selectedMechanism.IsMechanism("HOC") ? ConvertToCM(assessMin) : assessMin;
+                float assessDisplayMax = AppData.Instance.selectedMechanism.IsMechanism("HOC") ? ConvertToCM(assessMax) : assessMax;
+                string assessUnit = AppData.Instance.selectedMechanism.IsMechanism("HOC") ? "cm" : "°";
+                string assessDirectionStatus = forwardReversals.ToString() + "/" + backwardReversals.ToString();
+                
+                relaxText.text = $"Exploring AROM\n"
+                    + $"Min: {assessDisplayMin:F1}{assessUnit} | Max: {assessDisplayMax:F1}{assessUnit}\n"
+                    + $"Reach both points: {assessDirectionStatus}";
                 nextButton.SetActive(true);
+                
+                // Enter AROM_LOCKED by button press
                 if (isButtonPressed || Input.GetKeyDown(KeyCode.Return))
                 {
-                    OnNextButtonClick();
-                    nextButton.SetActive(false);
-                    DisablearomGameObjects();
+                    _state = AssessStates.AROM_LOCKED;
+                    aromSlider.UpdateMinMaxvalues = false;
                     isButtonPressed = false;
+                }
+                break;
+            case AssessStates.AROM_LOCKED:
+                startButton.SetActive(false);
+                
+                float currentMin = aromSlider.minAng;
+                float currentMax = aromSlider.maxAng;
+                string unit = AppData.Instance.selectedMechanism.IsMechanism("HOC") ? "cm" : "°";
+                float displayMin = AppData.Instance.selectedMechanism.IsMechanism("HOC") ? ConvertToCM(currentMin) : currentMin;
+                float displayMax = AppData.Instance.selectedMechanism.IsMechanism("HOC") ? ConvertToCM(currentMax) : currentMax;
+                
+                // Check if both directions were reached
+                bool bothDirectionsReached = forwardReversals >= 1 && backwardReversals >= 1;
+                
+                if (bothDirectionsReached)
+                {
+                    // Green color when both points reached - ready to proceed
+                    if (aromLockedImage != null)
+                        aromLockedImage.color = new Color(0.2f, 0.8f, 0.3f); // Green
+                        feedbackText.text="";
+                        directionArrow.text="";
+                    relaxText.text = $"AROM Confirmed!\n"
+                        + $"Min: {displayMin:F1}{unit} | Max: {displayMax:F1}{unit}\n"
+                        + $"Range: {(displayMax - displayMin):F1}{unit}\n"
+                        + "Press FINISH";
+                    nextButton.SetActive(true);
+                }
+                else
+                {
+                    // Orange color when need to reach both points
+                    if (aromLockedImage != null)
+                        aromLockedImage.color = new Color(1f, 0.65f, 0f); // Orange
+                    
+                    // Check which specific point is missing
+                    bool forwardReached = forwardReversals >= 1;
+                    bool backwardReached = backwardReversals >= 1;
+                    
+                    string instruction;
+                    if (forwardReached && !backwardReached)
+                        instruction = "Reach Min Point <--";
+                    else if (!forwardReached && backwardReached)
+                        instruction = "Reach Max Point -->";
+                    else
+                        instruction = "Keep moving both ways";
+                    
+                    relaxText.text = $"AROM Not Complete\n"
+                        + $"Min: {displayMin:F1}{unit} | Max: {displayMax:F1}{unit}\n"
+                        + instruction;
+
+                    feedbackText.text="";
+                        directionArrow.text="";
+                    nextButton.SetActive(false);
+                }
+                
+                // Only allow proceed if both directions reached
+                if (isButtonPressed || Input.GetKeyDown(KeyCode.Return))
+                {
+                    if (bothDirectionsReached)
+                    {
+                        OnNextButtonClick();
+                        nextButton.SetActive(false);
+                        DisablearomGameObjects();
+                        isButtonPressed = false;
+                        // Reset image color for next time
+                        if (aromLockedImage != null)
+                                aromLockedImage.color =  new Color(0,55,52,1);
+
+                    }
                 }
                 break;
         }
     }
 
-    public void OnRedoAromClick()
+public void OnRedoAromClick()
     {
         _state = AssessStates.INIT;
         isButtonPressed = false;
 
-        // Reinitialize the assessment process
         InitializeAssessment();
 
         UpdateStatusText();
         panelControl.SelectAROM();
         AppData.Instance.selectedMechanism.ResetPromValues();
-        Debug.Log("Redo AROM: Reset to INIT state.");
+        
+        // Reset image color
+        if (aromLockedImage != null)
+            aromLockedImage.color = Color.white;
     }
 
     public void OnPlutoButtonReleased()
@@ -219,7 +313,7 @@ public class AROMsceneHandler : MonoBehaviour
         Start();
     }
 
-    public void OnSaveClick()
+public void OnSaveClick()
     {
         _tmin = (aromSlider.minAng < -angLimit) ? -angLimit : aromSlider.minAng;
         _tmax = (aromSlider.maxAng > angLimit) ? angLimit : aromSlider.maxAng;
@@ -229,6 +323,10 @@ public class AROMsceneHandler : MonoBehaviour
         aromSlider.UpdateMinMaxvalues = false;
         CurrPositioncursor.SetActive(false);
         CurrPositioncursorHoc.SetActive(false);
+        
+        // Reset image color
+        if (aromLockedImage != null)
+            aromLockedImage.color =  new Color(0,55,52,1);
     }
 
     private string FormatRelaxText(float min, float max)
@@ -247,26 +345,29 @@ public class AROMsceneHandler : MonoBehaviour
     //     aromSlider.UpdateMinMaxvalues = true;
     // }
 
-    public void startAssessment()
-{
-    _state = AssessStates.ASSESS;
+public void startAssessment()
+    {
+        _state = AssessStates.ASSESS;
 
-    float startAngle = PlutoComm.angle;
+        float startAngle = PlutoComm.angle;
 
-    lastAngle = startAngle;
-    forwardLimit = startAngle;
-    backwardLimit = startAngle;
-    lastDirection = 0;
+        lastAngle = startAngle;
+        forwardLimit = startAngle;
+        backwardLimit = startAngle;
+        lastDirection = 0;
 
-    forwardReversals = 0;
-    backwardReversals = 0;
+        forwardReversals = 0;
+        backwardReversals = 0;
 
-    aromSlider.minAng = startAngle;
-    aromSlider.maxAng = startAngle;
+        // Initialize threshold to minimum
+        directionThreshold = THRESHOLD_MIN;
 
-    aromSlider.startAssessment(startAngle);
-    aromSlider.UpdateMinMaxvalues = false; // ❗ disable old logic
-}
+        aromSlider.minAng = startAngle;
+        aromSlider.maxAng = startAngle;
+
+        aromSlider.startAssessment(startAngle);
+        aromSlider.UpdateMinMaxvalues = true;
+    }
 
 void TrackAROMWithFeedback()
 {
@@ -303,6 +404,14 @@ void TrackAROMWithFeedback()
     // ===== UPDATE AROM RANGE =====
     aromSlider.minAng = backwardLimit;
     aromSlider.maxAng = forwardLimit;
+    
+    // Directly update the slider visuals
+    aromSlider.SliderMin.setSliderVal(backwardLimit);
+    aromSlider.SliderMax.setSliderVal(forwardLimit);
+
+    // ===== UPDATE ADAPTIVE THRESHOLD =====
+    float currentRange = forwardLimit - backwardLimit;
+    directionThreshold = Mathf.Clamp(currentRange * THRESHOLD_PERCENT, THRESHOLD_MIN, THRESHOLD_MAX);
 
     // ===== REAL-TIME FEEDBACK =====
     UpdateRealtimeFeedback(currentDirection, currentAngle);
@@ -313,40 +422,43 @@ void UpdateRealtimeFeedback(float direction, float currentAngle)
 
     float forwardGap = Mathf.Abs(forwardLimit - currentAngle);
     float backwardGap = Mathf.Abs(currentAngle - backwardLimit);
+    string unit = AppData.Instance.selectedMechanism.IsMechanism("HOC") ? "cm" : "°";
 
-    // ===== MAIN COACHING LOGIC =====
+    // Check which points are reached
+    bool forwardReached = forwardReversals >= 1;
+    bool backwardReached = backwardReversals >= 1;
 
-    if (forwardReversals < 1 || backwardReversals < 1)
+    // Both directions reached
+    if (forwardReached && backwardReached)
     {
-        feedbackText.text = "Move both directions fully ↔";
+        feedbackText.text = "Both points reached!\nPress button to confirm";
         return;
     }
 
-    if (direction > 0) // moving forward
+    // Guide to unreached direction
+    if (direction > 0) // moving forward (positive direction)
     {
-        if (forwardGap < 5f)
-            feedbackText.text = "Good! Now go back ←";
+        if (forwardReached && !backwardReached)
+            feedbackText.text = "Max point reached!\nNow reach min point <--";
+        else if (!forwardReached)
+            feedbackText.text = forwardGap < 5f ? "Good! Go other way <--" : "Go further -->";
         else
-            feedbackText.text = "Go further →";
+            feedbackText.text = "Keep oscillating!";
     }
-    else // moving backward
+    else // moving backward (negative direction)
     {
-        if (backwardGap < 5f)
-            feedbackText.text = "Good! Now go forward →";
+        if (backwardReached && !forwardReached)
+            feedbackText.text = "Min point reached!\nNow reach max point -->";
+        else if (!backwardReached)
+            feedbackText.text = backwardGap < 5f ? "Good! Go other way -->" : "Go further <--";
         else
-            feedbackText.text = "Come back fully ←";
+            feedbackText.text = "Keep oscillating!";
     }
 
-    // ===== ADVANCED FEEDBACK =====
-
-    if (forwardReversals >= 2 && backwardReversals >= 2)
+    // Small range warning
+    if (forwardReached && backwardReached && Mathf.Abs(forwardLimit - backwardLimit) < 10f)
     {
-        feedbackText.text = "Great! Keep oscillating 👌";
-    }
-
-    if (Mathf.Abs(forwardLimit - backwardLimit) < 10f)
-    {
-        feedbackText.text = "Try increasing your range";
+        feedbackText.text = "Try wider range!";
     }
 }
     private void UpdateStatusText()

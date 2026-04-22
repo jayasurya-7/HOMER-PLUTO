@@ -7354,6 +7354,7 @@ MonoBehaviour:
   startButton: {fileID: 1808124141}
   CurrPositioncursor: {fileID: 1496658277}
   CurrPositioncursorHoc: {fileID: 1200861006}
+  aromLockedImage: {fileID: 1786077524}
   aromSlider: {fileID: 528539155}
   aromSliderHOC: {fileID: 0}
   isSelected: 0
