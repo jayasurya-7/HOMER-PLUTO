@@ -73,6 +73,12 @@ private int forwardReversals = 0;
 
     private float directionThreshold = 2f;
 
+    // Post-confirmation validation: track if patient can reach both points after AROM is locked
+    private int postConfirmForwardReversals = 0;
+    private int postConfirmBackwardReversals = 0;
+    private float lockedMinPoint = 0f;
+    private float lockedMaxPoint = 0f;
+
     void Start()
     {
         // Initialize the assessment data.
@@ -204,12 +210,12 @@ void runaAssessmentStateMachine()
                 float assessDisplayMin = AppData.Instance.selectedMechanism.IsMechanism("HOC") ? ConvertToCM(assessMin) : assessMin;
                 float assessDisplayMax = AppData.Instance.selectedMechanism.IsMechanism("HOC") ? ConvertToCM(assessMax) : assessMax;
                 string assessUnit = AppData.Instance.selectedMechanism.IsMechanism("HOC") ? "cm" : "°";
-                string assessDirectionStatus = forwardReversals.ToString() + "/" + backwardReversals.ToString();
-                
+                string assessDirectionStatus = $"Max {forwardReversals}/2 | Min {backwardReversals}/2";
+
                 relaxText.text = $"Exploring AROM\n"
                     + $"Min: {assessDisplayMin:F1}{assessUnit} | Max: {assessDisplayMax:F1}{assessUnit}\n"
-                    + $"Reach both points: {assessDirectionStatus}";
-                nextButton.SetActive(true);
+                    + $"Reach both points 2x: {assessDirectionStatus}";
+                // nextButton.SetActive(true);
                 
                 // Enter AROM_LOCKED by button press
                 if (isButtonPressed || Input.GetKeyDown(KeyCode.Return))
@@ -221,23 +227,48 @@ void runaAssessmentStateMachine()
                 break;
             case AssessStates.AROM_LOCKED:
                 startButton.SetActive(false);
-                
+
                 float currentMin = aromSlider.minAng;
                 float currentMax = aromSlider.maxAng;
                 string unit = AppData.Instance.selectedMechanism.IsMechanism("HOC") ? "cm" : "°";
                 float displayMin = AppData.Instance.selectedMechanism.IsMechanism("HOC") ? ConvertToCM(currentMin) : currentMin;
                 float displayMax = AppData.Instance.selectedMechanism.IsMechanism("HOC") ? ConvertToCM(currentMax) : currentMax;
-                
-// Check if both directions were reached or therapist is setting the range
-                bool bothDirectionsReached = therapistSetsRange || (forwardReversals >= 1 && backwardReversals >= 1);
-                
-if (bothDirectionsReached)
+
+                // Track patient reaching both endpoints after AROM is locked
+                TrackPostConfirmationReach(currentMin, currentMax);
+
+                // Check if both directions were reached (2 times each) or therapist is setting the range
+                bool bothDirectionsReached = therapistSetsRange || (forwardReversals >= 2 && backwardReversals >= 2);
+                bool bothPointsReachedPostConfirm = therapistSetsRange || (postConfirmForwardReversals >= 2 && postConfirmBackwardReversals >= 2);
+
+                if (bothDirectionsReached && bothPointsReachedPostConfirm)
                 {
-                    // Green/blue color when ready to proceed
+                    // Green/blue background color when ready to proceed
                     if (aromLockedImage != null)
                         aromLockedImage.color = therapistSetsRange ? new Color(0.3f, 0.5f, 0.9f) : new Color(0.2f, 0.8f, 0.3f); // Blue for therapist mode, Green for patient
-                        feedbackText.text="";
-                        directionArrow.text="";
+
+                    // Text colors: white for good contrast
+                    if (relaxText != null)
+                        relaxText.color = Color.white;
+                    if (feedbackText != null)
+                        feedbackText.color = Color.white;
+                    if (directionArrow != null)
+                        directionArrow.color = Color.white;
+                    if (lText != null)
+                        lText.color = Color.white;
+                    if (rText != null)
+                        rText.color = Color.white;
+                    if (insText != null)
+                        insText.color = Color.white;
+                    if (cText != null)
+                        cText.color = Color.white;
+                    if (jointAngle != null)
+                        jointAngle.color = Color.white;
+                    if (jointAngleHoc != null)
+                        jointAngleHoc.color = Color.white;
+
+                    feedbackText.text="";
+                    directionArrow.text="";
                     string confirmMsg = therapistSetsRange ? "Therapist-Guided Mode" : "AROM Confirmed!";
                     relaxText.text = $"{confirmMsg}\n"
                         + $"Min: {displayMin:F1}{unit} | Max: {displayMax:F1}{unit}\n"
@@ -247,37 +278,63 @@ if (bothDirectionsReached)
                 }
                 else
                 {
-                    // Orange color when need to reach both points
+                    // Orange background color when need to reach both points
                     if (aromLockedImage != null)
                         aromLockedImage.color = new Color(1f, 0.65f, 0f); // Orange
-                    
-                    // Check which specific point is missing
-                    bool forwardReached = forwardReversals >= 1;
-                    bool backwardReached = backwardReversals >= 1;
-                    
-string instruction;
+
+                    // Text colors: dark/black for contrast with orange background
+                    if (relaxText != null)
+                        relaxText.color = Color.black;
+                    if (feedbackText != null)
+                        feedbackText.color = Color.black;
+                    if (directionArrow != null)
+                        directionArrow.color = Color.black;
+                    if (lText != null)
+                        lText.color = Color.black;
+                    if (rText != null)
+                        rText.color = Color.black;
+                    if (insText != null)
+                        insText.color = Color.black;
+                    if (cText != null)
+                        cText.color = Color.black;
+                    if (jointAngle != null)
+                        jointAngle.color = Color.black;
+                    if (jointAngleHoc != null)
+                        jointAngleHoc.color = Color.black;
+
+                    // Check which specific point is missing (initial or post-confirmation)
+                    bool initialForwardReached = forwardReversals >= 2;
+                    bool initialBackwardReached = backwardReversals >= 2;
+                    bool postForwardReached = postConfirmForwardReversals >= 2;
+                    bool postBackwardReached = postConfirmBackwardReversals >= 2;
+
+                    string instruction;
                     if (therapistSetsRange)
                         instruction = "Therapist-guided mode";
-                    else if (forwardReached && !backwardReached)
-                        instruction = "Reach Min Point <--";
-                    else if (!forwardReached && backwardReached)
-                        instruction = "Reach Max Point -->";
+                    else if (!initialForwardReached || !initialBackwardReached)
+                        instruction = $"Reach both points 2x each: Max {forwardReversals}/2 | Min {backwardReversals}/2";
+                    else if (!postForwardReached && !postBackwardReached)
+                        instruction = $"Confirm by reaching both points 2x again: Max {postConfirmForwardReversals}/2 | Min {postConfirmBackwardReversals}/2";
+                    else if (postForwardReached && !postBackwardReached)
+                        instruction = $"Reach Min Point again {postConfirmBackwardReversals}/2 <--";
+                    else if (!postForwardReached && postBackwardReached)
+                        instruction = $"Reach Max Point again {postConfirmForwardReversals}/2 -->";
                     else
                         instruction = "Keep moving both ways";
-                    
+
                     relaxText.text = $"AROM Not Complete\n"
                         + $"Min: {displayMin:F1}{unit} | Max: {displayMax:F1}{unit}\n"
                         + instruction;
 
                     feedbackText.text="";
-                        directionArrow.text="";
+                    directionArrow.text="";
                     nextButton.SetActive(false);
                 }
-                
-                // Only allow proceed if both directions reached
+
+                // Only allow proceed if both directions reached initially AND patient can reach both points after confirmation
                 if (isButtonPressed || Input.GetKeyDown(KeyCode.Return))
                 {
-                    if (bothDirectionsReached)
+                    if (bothDirectionsReached && bothPointsReachedPostConfirm)
                     {
                         OnNextButtonClick();
                         nextButton.SetActive(false);
@@ -388,6 +445,12 @@ public void startAssessment()
         forwardReversals = 0;
         backwardReversals = 0;
 
+        // Reset post-confirmation tracking
+        postConfirmForwardReversals = 0;
+        postConfirmBackwardReversals = 0;
+        lockedMinPoint = 0f;
+        lockedMaxPoint = 0f;
+
         // Initialize threshold to minimum
         directionThreshold = THRESHOLD_MIN;
 
@@ -433,7 +496,7 @@ void TrackAROMWithFeedback()
     // ===== UPDATE AROM RANGE =====
     aromSlider.minAng = backwardLimit;
     aromSlider.maxAng = forwardLimit;
-    
+
     // Directly update the slider visuals
     aromSlider.SliderMin.setSliderVal(backwardLimit);
     aromSlider.SliderMax.setSliderVal(forwardLimit);
@@ -445,6 +508,33 @@ void TrackAROMWithFeedback()
     // ===== REAL-TIME FEEDBACK =====
     UpdateRealtimeFeedback(currentDirection, currentAngle);
 }
+
+void TrackPostConfirmationReach(float currentMin, float currentMax)
+{
+    // Only track post-confirmation reaches if we're in AROM_LOCKED state
+    // Store locked points on first entry
+    if (postConfirmForwardReversals == 0 && postConfirmBackwardReversals == 0)
+    {
+        lockedMinPoint = currentMin;
+        lockedMaxPoint = currentMax;
+    }
+
+    float currentAngle = PlutoComm.angle;
+
+    // Check if patient has moved to/beyond the locked min point (backward direction)
+    // Allow up to 2 reaches
+    if (currentAngle <= lockedMinPoint && postConfirmBackwardReversals < 2)
+    {
+        postConfirmBackwardReversals++;
+    }
+
+    // Check if patient has moved to/beyond the locked max point (forward direction)
+    // Allow up to 2 reaches
+    if (currentAngle >= lockedMaxPoint && postConfirmForwardReversals < 2)
+    {
+        postConfirmForwardReversals++;
+    }
+}
 void UpdateRealtimeFeedback(float direction, float currentAngle)
 {
     if (feedbackText == null) return;
@@ -453,14 +543,14 @@ void UpdateRealtimeFeedback(float direction, float currentAngle)
     float backwardGap = Mathf.Abs(currentAngle - backwardLimit);
     string unit = AppData.Instance.selectedMechanism.IsMechanism("HOC") ? "cm" : "°";
 
-    // Check which points are reached
-    bool forwardReached = forwardReversals >= 1;
-    bool backwardReached = backwardReversals >= 1;
+    // Check which points are reached (need 2 reaches each)
+    bool forwardReached = forwardReversals >= 2;
+    bool backwardReached = backwardReversals >= 2;
 
-    // Both directions reached
+    // Both directions reached 2x each
     if (forwardReached && backwardReached)
     {
-        feedbackText.text = "Both points reached!\nPress button to confirm";
+        feedbackText.text = "Both points reached 2x!\nPress button to confirm";
         return;
     }
 
@@ -468,18 +558,18 @@ void UpdateRealtimeFeedback(float direction, float currentAngle)
     if (direction > 0) // moving forward (positive direction)
     {
         if (forwardReached && !backwardReached)
-            feedbackText.text = "Max point reached!\nNow reach min point <--";
+            feedbackText.text = $"Max reached {forwardReversals}/2!\nNow reach min {backwardReversals}/2 <--";
         else if (!forwardReached)
-            feedbackText.text = forwardGap < 5f ? "Good! Go other way <--" : "Go further -->";
+            feedbackText.text = forwardGap < 5f ? $"Good! Go back {forwardReversals}/2 <--" : $"Go forward {forwardReversals}/2 -->";
         else
             feedbackText.text = "Keep oscillating!";
     }
     else // moving backward (negative direction)
     {
         if (backwardReached && !forwardReached)
-            feedbackText.text = "Min point reached!\nNow reach max point -->";
+            feedbackText.text = $"Min reached {backwardReversals}/2!\nNow reach max {forwardReversals}/2 -->";
         else if (!backwardReached)
-            feedbackText.text = backwardGap < 5f ? "Good! Go other way -->" : "Go further <--";
+            feedbackText.text = backwardGap < 5f ? $"Good! Go forward {backwardReversals}/2 -->" : $"Go backward {backwardReversals}/2 <--";
         else
             feedbackText.text = "Keep oscillating!";
     }

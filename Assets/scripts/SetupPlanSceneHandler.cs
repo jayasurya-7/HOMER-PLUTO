@@ -108,18 +108,26 @@ void Start()
 }
 void LoadFMEFromSession()
 {
-    selectedFME1Index = ConfigData.FME1ID;
-    selectedFME2Index = ConfigData.FME2ID;
+    try
+    {
+        selectedFME1Index = ConfigData.FME1ID;
+        selectedFME2Index = ConfigData.FME2ID;
 
-    Debug.Log($"selectedFME1Index = {ConfigData.FME1ID}");
-    Debug.Log($"selectedFME2Index = {ConfigData.FME2ID}");
+        Debug.Log($"selectedFME1Index = {ConfigData.FME1ID}");
+        Debug.Log($"selectedFME2Index = {ConfigData.FME2ID}");
 
+        if (selectedFME1Index >= 0 && selectedFME1Index < knobs.Length)
+            ApplyFMESprite(1, selectedFME1Index);
 
-    if (selectedFME1Index >= 0)
-        ApplyFMESprite(1, selectedFME1Index);
-
-    if (selectedFME2Index >= 0)
-        ApplyFMESprite(2, selectedFME2Index);
+        if (selectedFME2Index >= 0 && selectedFME2Index < knobs.Length)
+            ApplyFMESprite(2, selectedFME2Index);
+    }
+    catch (System.Exception ex)
+    {
+        Debug.LogError($"LoadFMEFromSession error: {ex.Message}");
+        selectedFME1Index = -1;
+        selectedFME2Index = -1;
+    }
 }
     void Update()
     {
@@ -218,22 +226,47 @@ public void OpenFME2Selection()
             totalTimeText.color = (totalTime == 60) ? Color.green : Color.yellow;
         }
 
-        // Update error message and disable exit button if total < 60
-        bool isValid = (totalTime == 60);
+        // Validate all constraints
+        bool isTotalValid = (totalTime == 60);
+        bool fme1Valid = (ConfigData.FME1Time == 0) || (ConfigData.FME1Time > 0 && selectedFME1Index != -1);
+        bool fme2Valid = (ConfigData.FME2Time == 0) || (ConfigData.FME2Time > 0 && selectedFME2Index != -1);
+        bool fmeDifferent = (selectedFME1Index == -1 || selectedFME2Index == -1) || (selectedFME1Index != selectedFME2Index);
+
+        // Update error message
         if (errorText != null)
         {
-            if (isValid)
+            string errorMsg = "";
+
+            if (!isTotalValid)
+            {
+                errorMsg = $"Total must be 60m. Currently: {totalTime}m";
+            }
+            else if (!fme1Valid)
+            {
+                errorMsg = "FME1 has time but knob not selected";
+            }
+            else if (!fme2Valid)
+            {
+                errorMsg = "FME2 has time but knob not selected";
+            }
+            else if (!fmeDifferent)
+            {
+                errorMsg = "FME1 and FME2 cannot be the same knob";
+            }
+
+            if (errorMsg == "")
             {
                 errorText.text = "";
             }
             else
             {
-                errorText.text = $"Total must be 60m. Currently: {totalTime}m";
+                errorText.text = errorMsg;
                 errorText.color = Color.red;
             }
         }
 
-        // Disable exit button if total time < 60
+        // Disable exit button if any validation fails
+        bool isValid = isTotalValid && fme1Valid && fme2Valid && fmeDifferent;
         if (exit != null)
         {
             exit.interactable = isValid;
@@ -271,15 +304,28 @@ void SelectFMEImage(int index)
 }
     void ApplyFMESprite(int fme, int index)
     {
-        if (index < 0 || index >= knobs.Length) return;
-
-        if (fme == 1)
+        if (index < 0 || index >= knobs.Length)
         {
-            fme1PreviewImage.GetComponent<Image>().sprite = knobs[index];
+            Debug.LogWarning($"ApplyFMESprite: Invalid index {index} for FME{fme}");
+            return;
         }
-        else
+
+        try
         {
-            fme2PreviewImage.GetComponent<Image>().sprite = knobs[index];
+            if (fme == 1)
+            {
+                if (fme1PreviewImage != null)
+                    fme1PreviewImage.GetComponent<Image>().sprite = knobs[index];
+            }
+            else if (fme == 2)
+            {
+                if (fme2PreviewImage != null)
+                    fme2PreviewImage.GetComponent<Image>().sprite = knobs[index];
+            }
+        }
+        catch (System.Exception ex)
+        {
+            Debug.LogError($"ApplyFMESprite error: {ex.Message}");
         }
     }
 
@@ -423,15 +469,50 @@ void UpdatePopupAvailability()
 
     private void OnExitButtonClicked()
     {
-        if (selectedFME1Index == -1 || selectedFME2Index == -1)
+        // Check if FME1 has time but no knob selected
+        if (ConfigData.FME1Time > 0 && selectedFME1Index == -1)
         {
-            Debug.LogError("Select both FME1 and FME2");
+            Debug.LogError("FME1 has time allocated but knob not selected");
+            if (errorText != null)
+            {
+                errorText.text = "FME1 has time but knob not selected";
+                errorText.color = Color.red;
+            }
             return;
         }
 
-        if (selectedFME1Index == selectedFME2Index)
+        // Check if FME2 has time but no knob selected
+        if (ConfigData.FME2Time > 0 && selectedFME2Index == -1)
+        {
+            Debug.LogError("FME2 has time allocated but knob not selected");
+            if (errorText != null)
+            {
+                errorText.text = "FME2 has time but knob not selected";
+                errorText.color = Color.red;
+            }
+            return;
+        }
+
+        // Both FME knobs must be selected if either has time
+        if ((ConfigData.FME1Time > 0 || ConfigData.FME2Time > 0) && (selectedFME1Index == -1 || selectedFME2Index == -1))
+        {
+            Debug.LogError("Select both FME1 and FME2 knobs");
+            if (errorText != null)
+            {
+                errorText.text = "Select both FME1 and FME2 knobs";
+                errorText.color = Color.red;
+            }
+            return;
+        }
+
+        if (selectedFME1Index != -1 && selectedFME2Index != -1 && selectedFME1Index == selectedFME2Index)
         {
             Debug.LogError("FME1 and FME2 cannot be same");
+            if (errorText != null)
+            {
+                errorText.text = "FME1 and FME2 cannot be the same knob";
+                errorText.color = Color.red;
+            }
             return;
         }
 

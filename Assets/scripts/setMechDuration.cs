@@ -53,6 +53,7 @@ public class MechanismDurationHandler : MonoBehaviour
     {
         try
         {
+            // Load config data
             ConfigData.LoadFromConfig(DataManager.configFile);
 
             // Safety checks
@@ -73,6 +74,22 @@ public class MechanismDurationHandler : MonoBehaviour
             InitializeCheckboxes();
             InitializeSliders();
             UpdateUI();
+
+            // Ensure button starts disabled until constraints are met
+            if (nextButton != null)
+            {
+                Button btn = nextButton.GetComponent<Button>();
+                if (btn != null)
+                {
+                    btn.interactable = false;
+                }
+                else
+                {
+                    nextButton.SetActive(false);
+                }
+            }else{
+                Debug.LogError("MechanismDurationHandler: nextButton not assigned in inspector!");
+            }
         }
         catch (System.Exception ex)
         {
@@ -381,7 +398,14 @@ public class MechanismDurationHandler : MonoBehaviour
         {
             Button btn = nextButton.GetComponent<Button>();
             if (btn != null)
+            {
                 btn.interactable = isValid;
+            }
+            else
+            {
+                // If button component not found, disable the GameObject itself
+                nextButton.SetActive(isValid);
+            }
         }
 
         UpdateSummary(total, selectedCount);
@@ -503,5 +527,36 @@ public class MechanismDurationHandler : MonoBehaviour
 
         // ConfigData.SaveToConfig(DataManager.configFile);
         SceneManager.LoadScene("PLANSETUP");
+    }
+    public void OnBackClick()
+    {
+        // Don't save, just go back to PLANSETUP
+        SceneManager.LoadScene("PLANSETUP");
+    }
+
+    private void OnDestroy()
+    {
+        // Cleanup listeners to prevent memory leaks
+        if (mechCheckboxes != null)
+        {
+            foreach (var mechCb in mechCheckboxes)
+            {
+                if (mechCb != null && mechCb.checkbox != null)
+                {
+                    mechCb.checkbox.onValueChanged.RemoveAllListeners();
+                }
+            }
+        }
+
+        if (mechSliders != null)
+        {
+            foreach (var mech in mechSliders)
+            {
+                if (mech != null && mech.slider != null)
+                {
+                    mech.slider.onValueChanged.RemoveAllListeners();
+                }
+            }
+        }
     }
 }
