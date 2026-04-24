@@ -191,6 +191,7 @@ void runaAssessmentStateMachine()
             case AssessStates.INIT:
                 startButton.SetActive(true);
 
+                // Only respond to button press in INIT state
                 if (isButtonPressed || Input.GetKeyDown(KeyCode.Return))
                 {
                     startAssessment();
@@ -203,7 +204,7 @@ void runaAssessmentStateMachine()
                 _tmin = aromSlider.minAng;
                 _tmax = aromSlider.maxAng;
                 startButton.SetActive(false);
-                
+
                 // Show current exploration status
                 float assessMin = aromSlider.minAng;
                 float assessMax = aromSlider.maxAng;
@@ -215,13 +216,19 @@ void runaAssessmentStateMachine()
                 relaxText.text = $"Exploring AROM\n"
                     + $"Min: {assessDisplayMin:F1}{assessUnit} | Max: {assessDisplayMax:F1}{assessUnit}\n"
                     + $"Reach both points 2x: {assessDirectionStatus}";
-                // nextButton.SetActive(true);
-                
-                // Enter AROM_LOCKED by button press
+
+                // In therapist mode, skip movement requirement; otherwise require 2x touches
+                bool bothPointsReached2x = therapistSetsRange || (forwardReversals >= 2 && backwardReversals >= 2);
+                // nextButton.SetActive(bothPointsReached2x);
+
+                // Only transition on button press if criteria is met
                 if (isButtonPressed || Input.GetKeyDown(KeyCode.Return))
                 {
-                    _state = AssessStates.AROM_LOCKED;
-                    aromSlider.UpdateMinMaxvalues = false;
+                    if (bothPointsReached2x)
+                    {
+                        _state = AssessStates.AROM_LOCKED;
+                        aromSlider.UpdateMinMaxvalues = false;
+                    }
                     isButtonPressed = false;
                 }
                 break;
@@ -237,9 +244,10 @@ void runaAssessmentStateMachine()
                 // Track patient reaching both endpoints after AROM is locked
                 TrackPostConfirmationReach(currentMin, currentMax);
 
-                // Check if both directions were reached (2 times each) or therapist is setting the range
+                // Check if both directions were reached (2 times in ASSESS) or therapist is setting the range
                 bool bothDirectionsReached = therapistSetsRange || (forwardReversals >= 2 && backwardReversals >= 2);
-                bool bothPointsReachedPostConfirm = therapistSetsRange || (postConfirmForwardReversals >= 2 && postConfirmBackwardReversals >= 2);
+                // In AROM_LOCKED state, check if patient can reach both points just once (1 time each)
+                bool bothPointsReachedPostConfirm = therapistSetsRange || (postConfirmForwardReversals >= 1 && postConfirmBackwardReversals >= 1);
 
                 if (bothDirectionsReached && bothPointsReachedPostConfirm)
                 {
@@ -316,9 +324,9 @@ void runaAssessmentStateMachine()
                     else if (!postForwardReached && !postBackwardReached)
                         instruction = $"Confirm by reaching both points 2x again: Max {postConfirmForwardReversals}/2 | Min {postConfirmBackwardReversals}/2";
                     else if (postForwardReached && !postBackwardReached)
-                        instruction = $"Reach Min Point again {postConfirmBackwardReversals}/2 <--";
+                        instruction = $"Reach Min Point again {postConfirmBackwardReversals}/1 <--";
                     else if (!postForwardReached && postBackwardReached)
-                        instruction = $"Reach Max Point again {postConfirmForwardReversals}/2 -->";
+                        instruction = $"Reach Max Point again {postConfirmForwardReversals}/1 -->";
                     else
                         instruction = "Keep moving both ways";
 
@@ -331,7 +339,7 @@ void runaAssessmentStateMachine()
                     nextButton.SetActive(false);
                 }
 
-                // Only allow proceed if both directions reached initially AND patient can reach both points after confirmation
+                // Only allow proceed if criteria met
                 if (isButtonPressed || Input.GetKeyDown(KeyCode.Return))
                 {
                     if (bothDirectionsReached && bothPointsReachedPostConfirm)
@@ -339,12 +347,12 @@ void runaAssessmentStateMachine()
                         OnNextButtonClick();
                         nextButton.SetActive(false);
                         DisablearomGameObjects();
-                        isButtonPressed = false;
                         // Reset image color for next time
                         if (aromLockedImage != null)
-                                aromLockedImage.color =  new Color(0,55,52,1);
-
+                            aromLockedImage.color = new Color(0, 55, 52, 1);
                     }
+                    // Always clear button press flag after handling it
+                    isButtonPressed = false;
                 }
                 break;
         }
