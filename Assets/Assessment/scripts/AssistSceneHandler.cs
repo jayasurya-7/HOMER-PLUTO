@@ -431,8 +431,8 @@ public class AssistsceneHandler : MonoBehaviour
                             OnSaveClick();
                             isButtonPressed = false;
 
-                            if (AppData.Instance.selectedMechanism.apromCompleted)
-                                SceneManager.LoadScene("CHGAME");
+if (AppData.Instance.selectedMechanism.apromCompleted)
+                                SceneManager.LoadScene("PLANSETUP");
                         }
                     }
                 break;

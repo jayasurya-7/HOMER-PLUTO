@@ -1224,7 +1224,7 @@ public static class ConfigData
         TrainingSide = row["TrainingSide"].ToString();
         Location = row["Location"].ToString();
         Group = row["Group"].ToString();
-
+        
         // EDITABLE DATA
         int.TryParse(row["WFE"].ToString(), out WFE);
         int.TryParse(row["WURD"].ToString(), out WURD);
@@ -1240,6 +1240,8 @@ public static class ConfigData
         CalculateTotalTime();
 
         Debug.Log("Config loaded into session");
+        
+    Debug.Log($"Config loaded: FME1ID={FME1ID}, FME2ID={FME2ID}");
     }
 
     // =========================
@@ -1295,24 +1297,37 @@ public static class ConfigData
             return;
         }
 
-        DataRow row = cachedTable.Rows[cachedTable.Rows.Count - 1];
+        // Create a new row instead of modifying the last one
+        DataRow newRow = cachedTable.NewRow();
 
-        row["WFE"] = WFE.ToString();
-        row["WURD"] = WURD.ToString();
-        row["FPS"] = FPS.ToString();
-        row["HOC"] = HOC.ToString();
+        // Copy static data from last row
+        DataRow lastRow = cachedTable.Rows[cachedTable.Rows.Count - 1];
+        newRow["HomerID"] = lastRow["HomerID"];
+        newRow["StartDate"] = System.DateTime.Now.ToString("dd-MM-yyyy HH:mm:ss"); // Update to current date
+        newRow["EndDate"] = lastRow["EndDate"];
+        newRow["TrainingSide"] = lastRow["TrainingSide"];
+        newRow["Location"] = lastRow["Location"];
+        newRow["Group"] = lastRow["Group"];
 
-        row["FME1"] = FME1Time.ToString();
-        row["FME2"] = FME2Time.ToString();
+        // Set editable values
+        newRow["WFE"] = WFE.ToString();
+        newRow["WURD"] = WURD.ToString();
+        newRow["FPS"] = FPS.ToString();
+        newRow["HOC"] = HOC.ToString();
+        newRow["FME1"] = FME1Time.ToString();
+        newRow["FME2"] = FME2Time.ToString();
 
-        row["FME1ID"] = FME1ID.ToString();
-        row["FME2ID"] = FME2ID.ToString();
+        newRow["FME1ID"] = FME1ID.ToString();
+        newRow["FME2ID"] = FME2ID.ToString();
 
-        row["TotalTime"] = TotalTime.ToString();
+        newRow["TotalTime"] = TotalTime.ToString();
+
+        // Add new row to table
+        cachedTable.Rows.Add(newRow);
 
         DataManager.saveCSV(cachedTable, path);
 
-        Debug.Log("Config saved from session");
+        Debug.Log("Config saved as new row in session");
     }
 
     // =========================
@@ -1565,10 +1580,15 @@ public class PlutoMechanism
         if (amin != 0 || amax != 0) aromCompleted = true;
     }
 
-    public void SetNewAPromValues(float apmin, float apmax)
+public void SetNewAPromValues(float apmin, float apmax)
     {
         newRom.SetAProm(apmin, apmax);
         if (apmin != 0 || apmax != 0) apromCompleted = true;
+    }
+
+    public void SetAromTherapistSet(bool value)
+    {
+        newRom.SetTherapistSet(value);
     }
 
     public void SaveAssessmentData()
@@ -1619,8 +1639,8 @@ public class PlutoMechanism
 
 public class ROM
 {
-    public static string[] FILEHEADER = new string[] {
-        "DateTime", "PromMin", "PromMax", "AromMin", "AromMax","APromMin","APromMax"
+public static string[] FILEHEADER = new string[] {
+        "DateTime", "PromMin", "PromMax", "AromMin", "AromMax","APromMin","APromMax", "AromTherapistSet"
     };
     // Class attributes to store data read from the file
     public string datetime;
@@ -1630,6 +1650,7 @@ public class ROM
     public float aromMax { get; private set; }
     public float apromMin { get; private set; }
     public float apromMax { get; private set; }
+    public bool aromTherapistSet { get; private set; }
     public string mechanism { get; private set; }
     public bool isAromSet { get => aromMin != 0 || aromMax != 0; }
     public bool isPromSet { get => promMin != 0 || promMax != 0; }
@@ -1642,7 +1663,7 @@ public class ROM
         else
         {
             // Handle case when no matching mechanism is found
-            datetime = null;
+datetime = null;
             mechanism = mechanismName;
             promMin = 0;
             promMax = 0;
@@ -1650,6 +1671,7 @@ public class ROM
             aromMax = 0;
             apromMin = 0;
             apromMax = 0;
+            aromTherapistSet = false;
         }
     }
 
@@ -1664,7 +1686,7 @@ public class ROM
         if (tofile) WriteToAssessmentFile();
     }
 
-    public ROM()
+public ROM()
     {
         promMin = 0;
         promMax = 0;
@@ -1672,6 +1694,7 @@ public class ROM
         aromMax = 0;
         apromMin = 0;
         apromMax = 0;
+        aromTherapistSet = false;
         mechanism = null;
         datetime = null;
     }
@@ -1691,20 +1714,25 @@ public class ROM
         aromMax = max;
         datetime = DateTime.Now.ToString();
     }
-    public void SetAProm(float min, float max)
+public void SetAProm(float min, float max)
     {
         apromMin = min;
         apromMax = max;
         datetime = DateTime.Now.ToString();
     }
 
+    public void SetTherapistSet(bool value)
+    {
+        aromTherapistSet = value;
+    }
 
-    public void WriteToAssessmentFile()
+
+public void WriteToAssessmentFile()
     {
         string fileName = DataManager.GetRomFileName(mechanism); ;
         using (StreamWriter file = new StreamWriter(fileName, true))
         {
-            file.WriteLine(string.Join(",", new string[] { datetime, promMin.ToString(), promMax.ToString(), aromMin.ToString(), aromMax.ToString(), apromMin.ToString(), apromMax.ToString() }));
+            file.WriteLine(string.Join(",", new string[] { datetime, promMin.ToString(), promMax.ToString(), aromMin.ToString(), aromMax.ToString(), apromMin.ToString(), apromMax.ToString(), aromTherapistSet.ToString() }));
         }
     }
 
@@ -1729,7 +1757,7 @@ public class ROM
         if (romData.Rows.Count == 0)
         {
             // Set default values for the mechanism.
-            datetime = null;
+datetime = null;
             mechanism = mechanismName;
             promMin = 0;
             promMax = 0;
@@ -1737,6 +1765,7 @@ public class ROM
             aromMax = 0;
             apromMin = 0;
             apromMax = 0;
+            aromTherapistSet = false;
             return;
         }
         // Assign ROM from the last row.
@@ -1746,8 +1775,11 @@ public class ROM
         promMax = float.Parse(romData.Rows[romData.Rows.Count - 1].Field<string>("PromMax"));
         aromMin = float.Parse(romData.Rows[romData.Rows.Count - 1].Field<string>("AromMin"));
         aromMax = float.Parse(romData.Rows[romData.Rows.Count - 1].Field<string>("AromMax"));
-        apromMin = float.Parse(romData.Rows[romData.Rows.Count - 1].Field<string>("APromMin"));
+apromMin = float.Parse(romData.Rows[romData.Rows.Count - 1].Field<string>("APromMin"));
         apromMax = float.Parse(romData.Rows[romData.Rows.Count - 1].Field<string>("APromMax"));
+
+        string therapistSetStr = romData.Rows[romData.Rows.Count - 1].Field<string>("AromTherapistSet");
+        aromTherapistSet = !string.IsNullOrEmpty(therapistSetStr) && bool.TryParse(therapistSetStr, out var result) && result;
     }
 }
 

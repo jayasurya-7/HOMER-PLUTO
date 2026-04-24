@@ -38,6 +38,8 @@ public class SetupPlanSceneHandler : MonoBehaviour
     [Header("Popup UI Extras")]
     public TextMeshProUGUI popupTitle;
     public TextMeshProUGUI mechDuration;
+    public TextMeshProUGUI totalTimeText;
+    public TextMeshProUGUI errorText;
 
 
     // void Start()
@@ -79,8 +81,8 @@ void Start()
         }
     PlutoComm.sendHeartbeat();
 
-    // 🔥 LOAD SESSION DATA
-    ConfigData.LoadFromConfig(DataManager.configFile);
+            //  ConfigData.LoadFromConfig(DataManager.configFile);
+
 
     PlutoComm.calibrateStart("NOMECH");
     PlutoComm.setControlGain(1.0f);
@@ -109,6 +111,10 @@ void LoadFMEFromSession()
     selectedFME1Index = ConfigData.FME1ID;
     selectedFME2Index = ConfigData.FME2ID;
 
+    Debug.Log($"selectedFME1Index = {ConfigData.FME1ID}");
+    Debug.Log($"selectedFME2Index = {ConfigData.FME2ID}");
+
+
     if (selectedFME1Index >= 0)
         ApplyFMESprite(1, selectedFME1Index);
 
@@ -118,6 +124,9 @@ void LoadFMEFromSession()
     void Update()
     {
         PlutoComm.sendHeartbeat();
+
+        // Update mechanism duration display and exit button state in real-time
+        UpdateMechanismDurationUI();
 
         if (changeScene)
         {
@@ -189,17 +198,47 @@ public void OpenFME2Selection()
         selectingForFME = 0;
     }
     void UpdateMechanismDurationUI()
-{
-    if (mechDuration == null) return;
+    {
+        if (mechDuration == null) return;
 
-    mechDuration.text =
-        $"WFE - {ConfigData.WFE}\n" +
-        $"WURD - {ConfigData.WURD}\n" +
-        $"FPS - {ConfigData.FPS}\n" +
-        $"HOC - {ConfigData.HOC}\n" +
-        $"FME1 - {ConfigData.FME1Time}\n" +
-        $"FME2 - {ConfigData.FME2Time}";
-}
+        int totalTime = ConfigData.WFE + ConfigData.WURD + ConfigData.FPS + ConfigData.HOC + ConfigData.FME1Time + ConfigData.FME2Time;
+
+        mechDuration.text =
+            $"WFE - {ConfigData.WFE}m\n" +
+            $"WURD - {ConfigData.WURD}m\n" +
+            $"FPS - {ConfigData.FPS}m\n" +
+            $"HOC - {ConfigData.HOC}m\n" +
+            $"FME1 - {ConfigData.FME1Time}m\n" +
+            $"FME2 - {ConfigData.FME2Time}m";
+
+        // Update total time display
+        if (totalTimeText != null)
+        {
+            totalTimeText.text = $"Total: {totalTime}m / 60m";
+            totalTimeText.color = (totalTime == 60) ? Color.green : Color.yellow;
+        }
+
+        // Update error message and disable exit button if total < 60
+        bool isValid = (totalTime == 60);
+        if (errorText != null)
+        {
+            if (isValid)
+            {
+                errorText.text = "";
+            }
+            else
+            {
+                errorText.text = $"Total must be 60m. Currently: {totalTime}m";
+                errorText.color = Color.red;
+            }
+        }
+
+        // Disable exit button if total time < 60
+        if (exit != null)
+        {
+            exit.interactable = isValid;
+        }
+    }
 
 void SelectFMEImage(int index)
 {
@@ -377,6 +416,10 @@ void UpdatePopupAvailability()
             mechSelected = null;
         }
     }
+    public void setTime()
+    {
+        SceneManager.LoadScene("SETDUR");
+    }
 
     private void OnExitButtonClicked()
     {
@@ -392,6 +435,18 @@ void UpdatePopupAvailability()
             return;
         }
 
+        // Validate total time is exactly 60 minutes
+        int totalTime = ConfigData.WFE + ConfigData.WURD + ConfigData.FPS + ConfigData.HOC + ConfigData.FME1Time + ConfigData.FME2Time;
+        if (totalTime != 60)
+        {
+            Debug.LogError($"Total mechanism time must be 60m. Currently: {totalTime}m");
+            if (errorText != null)
+            {
+                errorText.text = $"Total must be 60m. Currently: {totalTime}m";
+                errorText.color = Color.red;
+            }
+            return;
+        }
 
         if (mechSelected != null)
         {
@@ -400,6 +455,7 @@ void UpdatePopupAvailability()
         }
         ConfigData.SaveToConfig(DataManager.configFile);
         AppData.isPlanSetup = false;
+        SceneManager.LoadScene("CHMECH");
     }
 
     private void OnDestroy()

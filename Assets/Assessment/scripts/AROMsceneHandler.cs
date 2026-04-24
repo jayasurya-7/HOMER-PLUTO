@@ -3,6 +3,7 @@ using UnityEngine;
 using TMPro;
 using TS.DoubleSlider;
 using Mono.Cecil.Cil;
+using UnityEngine.SceneManagement;
 
 
 public class AROMsceneHandler : MonoBehaviour
@@ -35,11 +36,14 @@ public class AROMsceneHandler : MonoBehaviour
     private AssessStates _state;
 
     private float angLimit;
-    public DoubleSlider aromSlider;
+public DoubleSlider aromSlider;
     public DoubleSlider aromSliderHOC;
     public bool isSelected = false;
+    public UnityEngine.UI.Toggle therapistSetToggle;
 
     public assessmentSceneHandler panelControl;
+
+    private bool therapistSetsRange = false;
 
     private List<string[]> DirectionText = new List<string[]>
      {
@@ -93,7 +97,7 @@ public void InitializeAssessment()
 
         // Reset image color
         if (aromLockedImage != null)
-            aromLockedImage.color = Color.white;
+            // aromLockedImage.color = Color.white;
 
         // Update the min and max values.
         angLimit = AppData.Instance.selectedMechanism.IsMechanism("HOC") ? PlutoComm.CALIBANGLE[PlutoComm.mechanism] +10.0f: PlutoComm.MECHOFFSETVALUE[PlutoComm.mechanism]+10.0f;
@@ -113,8 +117,16 @@ public void InitializeAssessment()
         // Set the state to INIT.
         _state = AssessStates.INIT;
         
-        // Attach callback for PLUTO button release.
+// Attach callback for PLUTO button release.
         PlutoComm.OnButtonReleased += OnPlutoButtonReleased;
+
+        // Attach callback for therapist set toggle
+        if (therapistSetToggle != null)
+        {
+            therapistSetToggle.onValueChanged.AddListener(OnTherapistSetToggleChanged);
+            therapistSetToggle.isOn = false;
+            therapistSetsRange = false;
+        }
 
         UpdateStatusText();
     }
@@ -216,17 +228,18 @@ void runaAssessmentStateMachine()
                 float displayMin = AppData.Instance.selectedMechanism.IsMechanism("HOC") ? ConvertToCM(currentMin) : currentMin;
                 float displayMax = AppData.Instance.selectedMechanism.IsMechanism("HOC") ? ConvertToCM(currentMax) : currentMax;
                 
-                // Check if both directions were reached
-                bool bothDirectionsReached = forwardReversals >= 1 && backwardReversals >= 1;
+// Check if both directions were reached or therapist is setting the range
+                bool bothDirectionsReached = therapistSetsRange || (forwardReversals >= 1 && backwardReversals >= 1);
                 
-                if (bothDirectionsReached)
+if (bothDirectionsReached)
                 {
-                    // Green color when both points reached - ready to proceed
+                    // Green/blue color when ready to proceed
                     if (aromLockedImage != null)
-                        aromLockedImage.color = new Color(0.2f, 0.8f, 0.3f); // Green
+                        aromLockedImage.color = therapistSetsRange ? new Color(0.3f, 0.5f, 0.9f) : new Color(0.2f, 0.8f, 0.3f); // Blue for therapist mode, Green for patient
                         feedbackText.text="";
                         directionArrow.text="";
-                    relaxText.text = $"AROM Confirmed!\n"
+                    string confirmMsg = therapistSetsRange ? "Therapist-Guided Mode" : "AROM Confirmed!";
+                    relaxText.text = $"{confirmMsg}\n"
                         + $"Min: {displayMin:F1}{unit} | Max: {displayMax:F1}{unit}\n"
                         + $"Range: {(displayMax - displayMin):F1}{unit}\n"
                         + "Press FINISH";
@@ -242,8 +255,10 @@ void runaAssessmentStateMachine()
                     bool forwardReached = forwardReversals >= 1;
                     bool backwardReached = backwardReversals >= 1;
                     
-                    string instruction;
-                    if (forwardReached && !backwardReached)
+string instruction;
+                    if (therapistSetsRange)
+                        instruction = "Therapist-guided mode";
+                    else if (forwardReached && !backwardReached)
                         instruction = "Reach Min Point <--";
                     else if (!forwardReached && backwardReached)
                         instruction = "Reach Max Point -->";
@@ -292,11 +307,24 @@ public void OnRedoAromClick()
         // Reset image color
         if (aromLockedImage != null)
             aromLockedImage.color = Color.white;
+
+        // Reset therapist toggle
+        if (therapistSetToggle != null)
+        {
+            therapistSetToggle.isOn = false;
+            therapistSetsRange = false;
+        }
+        SceneManager.LoadScene(SceneManager.GetActiveScene().name);
     }
 
     public void OnPlutoButtonReleased()
     {
         isButtonPressed = true;
+    }
+
+    private void OnTherapistSetToggleChanged(bool isOn)
+    {
+        therapistSetsRange = isOn;
     }
 
     private float ConvertToCM(float value) => Mathf.Abs(Mathf.Deg2Rad * value * 6f);
@@ -310,15 +338,16 @@ public void OnRedoAromClick()
     }
     public void OnrestartButtonClick()
     {
-        Start();
+        SceneManager.LoadScene(SceneManager.GetActiveScene().name);
     }
 
 public void OnSaveClick()
     {
         _tmin = (aromSlider.minAng < -angLimit) ? -angLimit : aromSlider.minAng;
         _tmax = (aromSlider.maxAng > angLimit) ? angLimit : aromSlider.maxAng;
-        // Update new PROM
+// Update new PROM
         AppData.Instance.selectedMechanism.SetNewAromValues(_tmin, _tmax);
+        AppData.Instance.selectedMechanism.SetAromTherapistSet(therapistSetsRange);
         nextButton.SetActive(false);
         aromSlider.UpdateMinMaxvalues = false;
         CurrPositioncursor.SetActive(false);

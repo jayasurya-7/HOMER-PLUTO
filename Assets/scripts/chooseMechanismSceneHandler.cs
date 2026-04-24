@@ -35,7 +35,8 @@ public class MechanismSceneHandler : MonoBehaviour
         // Reset mechanisms.
         PlutoComm.sendHeartbeat();
         AppData.Instance.userData =  new PlutoUserData(DataManager.configFile, DataManager.sessionFile);
-
+    // 🔥 LOAD SESSION DATA
+             ConfigData.LoadFromConfig(DataManager.configFile);
         PlutoComm.calibrateStart("NOMECH");
         PlutoComm.setControlGain(1.0f);
         AppData.Instance.SetMechanism(null);
