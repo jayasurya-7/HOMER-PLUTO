@@ -2,6 +2,7 @@ using UnityEngine;
 using UnityEngine.UI;
 using TMPro;
 using UnityEngine.SceneManagement;
+using TMPro;
 using System.Collections;
 using System.Data;
 
@@ -9,6 +10,22 @@ public class SetupPlanSceneHandler : MonoBehaviour
 {
     [Header("Mechanism")]
     public GameObject mehcanismSelectGroup;
+
+    [Header("Mechanism Time")]
+    public TextMeshProUGUI wfetime;
+    public TextMeshProUGUI wurdtime;
+    public TextMeshProUGUI fpstime;
+    public TextMeshProUGUI hoctime;
+    public TextMeshProUGUI fme1time;
+    public TextMeshProUGUI fme2time;
+
+    [Header("Mechanism Background")]
+    public Image wfeBackground;
+    public Image wurdBackground;
+    public Image fpsBackground;
+    public Image hocBackground;
+    public Image fme1Background;
+    public Image fme2Background;
 
     [Header("Buttons")]
     public Button nextButton;
@@ -106,6 +123,13 @@ void Start()
     // 🔥 LOAD EXISTING FME IF ANY
     LoadFMEFromSession();
 }
+
+    private void OnEnable()
+    {
+        // Restore FME selections when scene becomes active (when returning from other scenes)
+        LoadFMEFromSession();
+    }
+
 void LoadFMEFromSession()
 {
     try
@@ -211,13 +235,14 @@ public void OpenFME2Selection()
 
         int totalTime = ConfigData.WFE + ConfigData.WURD + ConfigData.FPS + ConfigData.HOC + ConfigData.FME1Time + ConfigData.FME2Time;
 
-        mechDuration.text =
-            $"WFE - {ConfigData.WFE}m\n" +
-            $"WURD - {ConfigData.WURD}m\n" +
-            $"FPS - {ConfigData.FPS}m\n" +
-            $"HOC - {ConfigData.HOC}m\n" +
-            $"FME1 - {ConfigData.FME1Time}m\n" +
-            $"FME2 - {ConfigData.FME2Time}m";
+        // Update individual mechanism times and backgrounds
+        UpdateMechanismDisplay("WFE", ConfigData.WFE, wfetime, wfeBackground);
+        UpdateMechanismDisplay("WURD", ConfigData.WURD, wurdtime, wurdBackground);
+        UpdateMechanismDisplay("FPS", ConfigData.FPS, fpstime, fpsBackground);
+        UpdateMechanismDisplay("HOC", ConfigData.HOC, hoctime, hocBackground);
+        UpdateMechanismDisplay("FME1", ConfigData.FME1Time, fme1time, fme1Background);
+        UpdateMechanismDisplay("FME2", ConfigData.FME2Time, fme2time, fme2Background);
+
 
         // Update total time display
         if (totalTimeText != null)
@@ -270,6 +295,78 @@ public void OpenFME2Selection()
         if (exit != null)
         {
             exit.interactable = isValid;
+        }
+    }
+
+    void UpdateMechanismDisplay(string mechName, int timeValue, TextMeshProUGUI timeText, Image background)
+    {
+        if (timeText == null) return;
+
+        // Update time display
+        timeText.text = $"{timeValue}m";
+
+        // Check if ROM file exists for this mechanism
+        bool hasRomFile = HasRomFile(mechName);
+
+        // Change background color based on ROM availability
+        if (background != null)
+        {
+            if (hasRomFile)
+            {
+                // Green background if ROM file exists
+                background.color = new Color(0.2f, 0.8f, 0.3f); // Green
+            }
+            else if (mechName == "FME1" || mechName == "FME2")
+            {
+                // FME mechanisms don't need ROM files - use neutral color
+                background.color = Color.white;
+            }
+            else
+            {
+                // Red/orange background if ROM file doesn't exist
+                background.color = new Color(1f, 0.65f, 0f); // Orange
+            }
+        }
+    }
+
+    bool HasRomFile(string mechName)
+    {
+        // FME mechanisms don't require ROM files
+        if (mechName == "FME1" || mechName == "FME2")
+            return true;
+
+        // Check if ROM file exists
+        string romFile = DataManager.GetRomFileName(mechName);
+        if (!System.IO.File.Exists(romFile))
+            return false;
+
+        // File exists, check if it contains valid AROM, PROM, and APROM data
+        try
+        {
+            DataTable romData = DataManager.loadCSV(romFile);
+            if (romData == null || romData.Rows.Count == 0)
+                return false;
+
+            // Check the last row for valid AROM, PROM, and APROM values
+            DataRow lastRow = romData.Rows[romData.Rows.Count - 1];
+
+            float aromMin = float.Parse(lastRow.Field<string>("AromMin"));
+            float aromMax = float.Parse(lastRow.Field<string>("AromMax"));
+            float promMin = float.Parse(lastRow.Field<string>("PromMin"));
+            float promMax = float.Parse(lastRow.Field<string>("PromMax"));
+            float apromMin = float.Parse(lastRow.Field<string>("APromMin"));
+            float apromMax = float.Parse(lastRow.Field<string>("APromMax"));
+
+            // All three ROM types (AROM, PROM, APROM) must have non-zero values
+            bool hasArom = (aromMin != 0 || aromMax != 0);
+            bool hasProm = (promMin != 0 || promMax != 0);
+            bool hasAprom = (apromMin != 0 || apromMax != 0);
+
+            return hasArom && hasProm && hasAprom;
+        }
+        catch
+        {
+            return false;
         }
     }
 

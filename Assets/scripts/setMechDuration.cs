@@ -480,7 +480,7 @@ public class MechanismDurationHandler : MonoBehaviour
             if (selectedMechs.Contains(mech.mechName))
             {
                 int val = (int)mech.slider.value;
-                txt += $"{mech.mechName}: {val}m\n";
+                // txt += $"{mech.mechName}: {val}m\n";
             }
         }
 
