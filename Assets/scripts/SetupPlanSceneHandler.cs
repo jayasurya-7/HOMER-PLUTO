@@ -57,6 +57,8 @@ public class SetupPlanSceneHandler : MonoBehaviour
     public TextMeshProUGUI mechDuration;
     public TextMeshProUGUI totalTimeText;
     public TextMeshProUGUI errorText;
+     public GameObject fme1Button;
+    public GameObject fme2Button;
 
 
     // void Start()
@@ -243,6 +245,8 @@ public void OpenFME2Selection()
         UpdateMechanismDisplay("FME1", ConfigData.FME1Time, fme1time, fme1Background);
         UpdateMechanismDisplay("FME2", ConfigData.FME2Time, fme2time, fme2Background);
 
+        fme1Button.SetActive(ConfigData.FME1Time > 0);
+        fme2Button.SetActive(ConfigData.FME2Time > 0);
 
         // Update total time display
         if (totalTimeText != null)
@@ -298,33 +302,66 @@ public void OpenFME2Selection()
         }
     }
 
+    // void UpdateMechanismDisplay(string mechName, int timeValue, TextMeshProUGUI timeText, Image background)
+    // {
+    //     if (timeText == null) return;
+
+    //     // Update time display
+    //     timeText.text = $"{timeValue} min";
+
+    //     // Check if ROM file exists for this mechanism
+    //     bool hasRomFile = HasRomFile(mechName);
+
+    //     // Change background color based on ROM availability
+    //     if (background != null)
+    //     {
+    //         if (hasRomFile)
+    //         {
+    //             // Green background if ROM file with AROM values exists
+    //             background.color = new Color(0.2f, 0.8f, 0.3f); // Green
+    //         }
+    //         else
+    //         {
+    //             // White background if no AROM values or FME mechanism
+    //             background.color = Color.white;
+    //         }
+    //     }
+    // }
+
     void UpdateMechanismDisplay(string mechName, int timeValue, TextMeshProUGUI timeText, Image background)
     {
         if (timeText == null) return;
 
         // Update time display
-        timeText.text = $"{timeValue}m";
+        timeText.text = $"{timeValue} min";
 
         // Check if ROM file exists for this mechanism
         bool hasRomFile = HasRomFile(mechName);
+        
+        // Check if mechanism has time allocated
+        bool hasTime = timeValue > 0;
 
-        // Change background color based on ROM availability
+        // Change background color based on ROM availability and time allocation
         if (background != null)
         {
             if (hasRomFile)
             {
-                // Green background if ROM file exists
-                background.color = new Color(0.2f, 0.8f, 0.3f); // Green
-            }
-            else if (mechName == "FME1" || mechName == "FME2")
-            {
-                // FME mechanisms don't need ROM files - use neutral color
-                background.color = Color.white;
+                // Has AROM values
+                if (hasTime)
+                {
+                    // Has AROM AND has time - bright green
+                    background.color = new Color(0.2f, 0.8f, 0.3f); // Bright green
+                }
+                else
+                {
+                    // Has AROM but NO time - light green
+                    background.color = new Color(0.6f, 0.9f, 0.6f); // Light green
+                }
             }
             else
             {
-                // Red/orange background if ROM file doesn't exist
-                background.color = new Color(1f, 0.65f, 0f); // Orange
+                // No AROM values (or FME mechanisms)
+                background.color = Color.white;
             }
         }
     }
@@ -340,29 +377,23 @@ public void OpenFME2Selection()
         if (!System.IO.File.Exists(romFile))
             return false;
 
-        // File exists, check if it contains valid AROM, PROM, and APROM data
+        // File exists, check if it contains valid AROM data
         try
         {
             DataTable romData = DataManager.loadCSV(romFile);
             if (romData == null || romData.Rows.Count == 0)
                 return false;
 
-            // Check the last row for valid AROM, PROM, and APROM values
+            // Check the last row for valid AROM values
             DataRow lastRow = romData.Rows[romData.Rows.Count - 1];
 
             float aromMin = float.Parse(lastRow.Field<string>("AromMin"));
             float aromMax = float.Parse(lastRow.Field<string>("AromMax"));
-            float promMin = float.Parse(lastRow.Field<string>("PromMin"));
-            float promMax = float.Parse(lastRow.Field<string>("PromMax"));
-            float apromMin = float.Parse(lastRow.Field<string>("APromMin"));
-            float apromMax = float.Parse(lastRow.Field<string>("APromMax"));
 
-            // All three ROM types (AROM, PROM, APROM) must have non-zero values
+            // AROM must have non-zero values
             bool hasArom = (aromMin != 0 || aromMax != 0);
-            bool hasProm = (promMin != 0 || promMax != 0);
-            bool hasAprom = (apromMin != 0 || apromMax != 0);
 
-            return hasArom && hasProm && hasAprom;
+            return hasArom;
         }
         catch
         {
@@ -564,36 +595,41 @@ void UpdatePopupAvailability()
         SceneManager.LoadScene("SETDUR");
     }
 
-    private void OnExitButtonClicked()
+private void OnExitButtonClicked()
+{
+    // Check if FME1 has time but no knob selected
+    if (ConfigData.FME1Time > 0 && selectedFME1Index == -1)
     {
-        // Check if FME1 has time but no knob selected
-        if (ConfigData.FME1Time > 0 && selectedFME1Index == -1)
+        Debug.LogError("FME1 has time allocated but knob not selected");
+        if (errorText != null)
         {
-            Debug.LogError("FME1 has time allocated but knob not selected");
-            if (errorText != null)
-            {
-                errorText.text = "FME1 has time but knob not selected";
-                errorText.color = Color.red;
-            }
-            return;
+            errorText.text = "FME1 has time but knob not selected";
+            errorText.color = Color.red;
         }
+        return;
+    }
 
-        // Check if FME2 has time but no knob selected
-        if (ConfigData.FME2Time > 0 && selectedFME2Index == -1)
+    // Check if FME2 has time but no knob selected
+    if (ConfigData.FME2Time > 0 && selectedFME2Index == -1)
+    {
+        Debug.LogError("FME2 has time allocated but knob not selected");
+        if (errorText != null)
         {
-            Debug.LogError("FME2 has time allocated but knob not selected");
-            if (errorText != null)
-            {
-                errorText.text = "FME2 has time but knob not selected";
-                errorText.color = Color.red;
-            }
-            return;
+            errorText.text = "FME2 has time but knob not selected";
+            errorText.color = Color.red;
         }
+        return;
+    }
 
-        // Both FME knobs must be selected if either has time
-        if ((ConfigData.FME1Time > 0 || ConfigData.FME2Time > 0) && (selectedFME1Index == -1 || selectedFME2Index == -1))
+    // Only check that the FME with time has its knob selected
+    // If FME1 has time, only require FME1 knob; if FME2 has time, only require FME2 knob
+    // If both have time (shouldn't happen with new rules), then both are required
+    if (ConfigData.FME1Time > 0 && ConfigData.FME2Time > 0)
+    {
+        // Both have time - require both knobs
+        if (selectedFME1Index == -1 || selectedFME2Index == -1)
         {
-            Debug.LogError("Select both FME1 and FME2 knobs");
+            Debug.LogError("Both FME1 and FME2 have time but one or both knobs not selected");
             if (errorText != null)
             {
                 errorText.text = "Select both FME1 and FME2 knobs";
@@ -601,40 +637,70 @@ void UpdatePopupAvailability()
             }
             return;
         }
-
-        if (selectedFME1Index != -1 && selectedFME2Index != -1 && selectedFME1Index == selectedFME2Index)
-        {
-            Debug.LogError("FME1 and FME2 cannot be same");
-            if (errorText != null)
-            {
-                errorText.text = "FME1 and FME2 cannot be the same knob";
-                errorText.color = Color.red;
-            }
-            return;
-        }
-
-        // Validate total time is exactly 60 minutes
-        int totalTime = ConfigData.WFE + ConfigData.WURD + ConfigData.FPS + ConfigData.HOC + ConfigData.FME1Time + ConfigData.FME2Time;
-        if (totalTime != 60)
-        {
-            Debug.LogError($"Total mechanism time must be 60m. Currently: {totalTime}m");
-            if (errorText != null)
-            {
-                errorText.text = $"Total must be 60m. Currently: {totalTime}m";
-                errorText.color = Color.red;
-            }
-            return;
-        }
-
-        if (mechSelected != null)
-        {
-            LoadNextScene();
-            mechSelected = null;
-        }
-        ConfigData.SaveToConfig(DataManager.configFile);
-        AppData.isPlanSetup = false;
-        SceneManager.LoadScene("CHMECH");
     }
+    else if (ConfigData.FME1Time > 0)
+    {
+        // Only FME1 has time - only require FME1 knob
+        if (selectedFME1Index == -1)
+        {
+            Debug.LogError("FME1 has time but knob not selected");
+            if (errorText != null)
+            {
+                errorText.text = "Select FME1 knob";
+                errorText.color = Color.red;
+            }
+            return;
+        }
+    }
+    else if (ConfigData.FME2Time > 0)
+    {
+        // Only FME2 has time - only require FME2 knob
+        if (selectedFME2Index == -1)
+        {
+            Debug.LogError("FME2 has time but knob not selected");
+            if (errorText != null)
+            {
+                errorText.text = "Select FME2 knob";
+                errorText.color = Color.red;
+            }
+            return;
+        }
+    }
+
+    // Check if both knobs are selected (only matters if both have time)
+    if (selectedFME1Index != -1 && selectedFME2Index != -1 && selectedFME1Index == selectedFME2Index)
+    {
+        Debug.LogError("FME1 and FME2 cannot be same");
+        if (errorText != null)
+        {
+            errorText.text = "FME1 and FME2 cannot be the same knob";
+            errorText.color = Color.red;
+        }
+        return;
+    }
+
+    // Validate total time is exactly 60 minutes
+    int totalTime = ConfigData.WFE + ConfigData.WURD + ConfigData.FPS + ConfigData.HOC + ConfigData.FME1Time + ConfigData.FME2Time;
+    if (totalTime != 60)
+    {
+        Debug.LogError($"Total mechanism time must be 60m. Currently: {totalTime}m");
+        if (errorText != null)
+        {
+            errorText.text = $"Total must be 60m. Currently: {totalTime}m";
+            errorText.color = Color.red;
+        }
+        return;
+    }
+
+    if (mechSelected != null)
+    {
+        LoadNextScene();
+        mechSelected = null;
+    }
+    ConfigData.SaveToConfig(DataManager.configFile);
+    AppData.isPlanSetup = false;
+    SceneManager.LoadScene("CHMECH");
+}
 
     private void OnDestroy()
     {

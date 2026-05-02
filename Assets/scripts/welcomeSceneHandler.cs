@@ -62,11 +62,6 @@ public class welcomSceneHandler : MonoBehaviour
         // Initialize.
         AppData.Instance.Initialize(SceneManager.GetActiveScene().name);
 
-        if ((DateTime.Today - AppData.Instance.userData.startDate).TotalDays >= 15)
-        {
-            SceneManager.LoadScene("CONFIG");
-        }
-
         AppLogger.SetCurrentScene(SceneManager.GetActiveScene().name);
         AppLogger.LogInfo($"'{SceneManager.GetActiveScene().name}' scene started.");
         daySummaries = AppData.Instance.userData.CalculateMoveTimePerDay();

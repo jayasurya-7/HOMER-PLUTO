@@ -406,6 +406,7 @@ public class PlutoUserData
     public string hospNumber { private set; get; }
     public int FME1 { private set; get; }
     public int FME2 { private set; get; }
+    public float totalTime{private set; get;}
 
 
     public bool rightHand { private set; get; }
@@ -679,6 +680,7 @@ public class PlutoUserData
         Debug.Log(lastRow.Field<string>("FME1ID"));
         FME1 = int.Parse(lastRow.Field<string>("FME1ID"));
         FME2 = int.Parse(lastRow.Field<string>("FME2ID"));
+        totalTime = float.Parse(lastRow.Field<string>("TotalTime"));
         //AppData.trainingSide = ; // lastRow.Field<string>("TrainingSide");
         startDate = DateTime.ParseExact(lastRow.Field<string>("StartDate"), "dd-MM-yyyy HH:mm:ss", CultureInfo.InvariantCulture);
         endDate = DateTime.ParseExact(lastRow.Field<string>("endDate"), "dd-MM-yyyy HH:mm:ss", CultureInfo.InvariantCulture);

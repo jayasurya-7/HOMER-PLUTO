@@ -25,6 +25,7 @@ public class MechanismDurationHandler : MonoBehaviour
         public string mechName;
         public Toggle checkbox;
         public GameObject root;
+        public Text labelText; // Add this field for the checkbox label
     }
 
     [Header("Mechanism Selection")]
@@ -143,7 +144,6 @@ public class MechanismDurationHandler : MonoBehaviour
             return;
 
         selectedMechs.Clear();
-        int autoSelectedCount = 0;
 
         // First pass: load previously selected and enable checkboxes
         foreach (var mechCb in mechCheckboxes)
@@ -160,51 +160,81 @@ public class MechanismDurationHandler : MonoBehaviour
             // Enable checkbox only if mechanism is assessed OR if it's FME1/FME2
             mechCb.checkbox.interactable = isAssessed || isFME;
 
-            // Load previously selected state
-            bool wasSelected = GetConfigValue(mechCb.mechName) > 0;
-            mechCb.checkbox.isOn = wasSelected;
+            // Start with nothing selected (don't load previously selected state)
+            mechCb.checkbox.isOn = false;
 
-            if (wasSelected)
-            {
-                selectedMechs.Add(mechCb.mechName);
-            }
+            // Update label color based on initial state
+            UpdateCheckboxLabelColor(mechCb, false);
 
             // Add listener for checkbox changes
             mechCb.checkbox.onValueChanged.AddListener((isChecked) =>
             {
                 OnMechanismToggled(mechCb.mechName, isChecked);
+                UpdateCheckboxLabelColor(mechCb, isChecked);
             });
 
             // Visual feedback
-            Text checkboxLabel = mechCb.checkbox.GetComponentInChildren<Text>();
-            if (checkboxLabel != null)
+            if (mechCb.labelText == null)
             {
-                checkboxLabel.color = mechCb.checkbox.interactable ? Color.white : Color.gray;
+                // Try to find the label text if not assigned
+                mechCb.labelText = mechCb.checkbox.GetComponentInChildren<Text>();
+            }
+
+            if (mechCb.labelText != null)
+            {
+                mechCb.labelText.color = mechCb.checkbox.interactable ? Color.white : Color.gray;
             }
 
             mechCb.root.SetActive(true);
         }
+    }
 
-        // If no selections exist, auto-select first 3 available mechanisms
-        if (selectedMechs.Count == 0)
+    // New method to update checkbox label color
+    void UpdateCheckboxLabelColor(MechCheckbox mechCb, bool isChecked)
+    {
+        if (mechCb.labelText == null)
         {
-            foreach (var mechCb in mechCheckboxes)
+            // Try to get the label text component if it's not assigned
+            mechCb.labelText = mechCb.checkbox.GetComponentInChildren<Text>();
+        }
+        
+        if (mechCb.labelText != null)
+        {
+            // Change label color to green if checkbox is on, otherwise set to default color
+            if (isChecked)
             {
-                if (mechCb == null || mechCb.checkbox == null)
-                    continue;
-
-                if (mechCb.checkbox.interactable && autoSelectedCount < MIN_MECHS)
-                {
-                    mechCb.checkbox.isOn = true;
-                    selectedMechs.Add(mechCb.mechName);
-                    autoSelectedCount++;
-                }
+                mechCb.labelText.color = Color.green;
             }
+            else
+            {
+                // Set to appropriate color based on interactability
+                mechCb.labelText.color = mechCb.checkbox.interactable ? Color.white : Color.gray;
+            }
+        }
+        else
+        {
+            Debug.LogWarning($"Could not find label text for checkbox: {mechCb.mechName}");
         }
     }
 
     void OnMechanismToggled(string mechName, bool isSelected)
     {
+        // Prevent selecting more than 3 mechanisms
+        if (isSelected && selectedMechs.Count >= 3 && !selectedMechs.Contains(mechName))
+        {
+            Debug.LogWarning("Cannot select more than 3 mechanisms");
+            // Uncheck the checkbox to revert the selection
+            foreach (var mechCb in mechCheckboxes)
+            {
+                if (mechCb != null && mechCb.mechName == mechName && mechCb.checkbox != null)
+                {
+                    mechCb.checkbox.isOn = false;
+                    return;
+                }
+            }
+            return;
+        }
+
         foreach (var mech in mechSliders)
         {
             if (mech == null || mech.slider == null)
@@ -382,7 +412,7 @@ public class MechanismDurationHandler : MonoBehaviour
         // Update UI text
         if (remainingTimeText != null)
         {
-            remainingTimeText.text = $"Available: {(TOTAL_TIME - total)}m";
+            remainingTimeText.text = $"Total: {total}m / {TOTAL_TIME}m";
             remainingTimeText.color = (total <= TOTAL_TIME) ? new Color(0.2f, 0.8f, 0.3f) : Color.red;
         }
 

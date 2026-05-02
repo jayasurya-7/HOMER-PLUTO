@@ -390,7 +390,7 @@ public class OneTimeConfig : MonoBehaviour
                 else
                 {
                     // Not activated - show popup with patient ID and training side
-                    popUpConfirmationPatientID.text = $"HomerID : {searchHomerID} is assigned to Patient id: {hospID}\nTraining Side: {trainSide}\n\nAre you sure?";
+                    popUpConfirmationPatientID.text = $"Homer ID : {searchHomerID}\nPatient ID: {hospID}\nTraining Side: {trainSide}\n\nAre you sure?";
                     Debug.Log($"Training side from cloud: {trainSide}");
                     messageText.text = "";
                     popUpPanel.SetActive(true);

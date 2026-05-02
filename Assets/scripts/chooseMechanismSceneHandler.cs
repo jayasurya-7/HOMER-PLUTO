@@ -50,6 +50,13 @@ public class MechanismSceneHandler : MonoBehaviour
         AppLogger.LogInfo($"'{SceneManager.GetActiveScene().name}' scene started.");
         Debug.Log(PlutoComm.MECHANISMS[PlutoComm.mechanism]);
         AppLogger.SetCurrentMechanism(null);
+        if (AppData.Instance.userData.totalTime <= 0f)
+        {
+            
+            SceneManager.LoadScene("PLANSETUP");
+            AppData.isPlanSetup =true;
+            return;
+        }
 
         // Update timescale
         Time.timeScale = Time.timeScale == 0 ? 1 : Time.timeScale;

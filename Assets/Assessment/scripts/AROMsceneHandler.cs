@@ -1,4 +1,5 @@
-﻿using System.Collections.Generic;
+﻿
+using System.Collections.Generic;
 using UnityEngine;
 using TMPro;
 using TS.DoubleSlider;
@@ -25,7 +26,7 @@ public class AROMsceneHandler : MonoBehaviour
     public TMP_Text jointAngleHoc;
     public TMP_Text directionArrow; // "→" or "←"
     private int _linx, _rinx;
-    private float _tmin = 0f, _tmax  =0f;
+    private float _tmin = 0f, _tmax = 0f;
 
     public GameObject nextButton;
     public GameObject startButton;
@@ -36,7 +37,7 @@ public class AROMsceneHandler : MonoBehaviour
     private AssessStates _state;
 
     private float angLimit;
-public DoubleSlider aromSlider;
+    public DoubleSlider aromSlider;
     public DoubleSlider aromSliderHOC;
     public bool isSelected = false;
     public UnityEngine.UI.Toggle therapistSetToggle;
@@ -44,11 +45,12 @@ public DoubleSlider aromSlider;
     public assessmentSceneHandler panelControl;
 
     private bool therapistSetsRange = false;
+    private bool aromConfirmed = false; // Track if AROM has been confirmed
 
     private List<string[]> DirectionText = new List<string[]>
      {
          new string[] { "Flexion", "Extension" },
-         new string[] { "Ulnar Dev", "Radial Dev" },
+         new string[] { "Radial Dev" ,"Ulnar Dev"},
          new string[] { "Pronation", "Supination" },
          new string[] { "Open", "Open"},
          new string[] { "", "" },
@@ -63,11 +65,11 @@ public DoubleSlider aromSlider;
     private float forwardLimit = 0f;
     private float backwardLimit = 0f;
 
-private int forwardReversals = 0;
+    private int forwardReversals = 0;
     private int backwardReversals = 0;
 
     // Hybrid adaptive threshold parameters
-    private const float THRESHOLD_MIN = 2f;      // Minimum threshold (filters jitter)
+    private const float THRESHOLD_MIN = 5f;      // Minimum threshold (filters jitter)
     private const float THRESHOLD_MAX = 15f;     // Maximum threshold (prevents false reversals)
     private const float THRESHOLD_PERCENT = 0.15f; // 15% of range
 
@@ -79,10 +81,10 @@ private int forwardReversals = 0;
     private float lockedMinPoint = 0f;
     private float lockedMaxPoint = 0f;
 
+
     void Start()
     {
         // Initialize the assessment data.
-        //AppData.assessData = new AssessmentData(AppData.selectedMechanism, AppData.trainingSide);
         AppLogger.LogInfo(
             $"ROM data loaded for mechanism {AppData.Instance.selectedMechanism.name}: "
             + $"AROM [{AppData.Instance.selectedMechanism.oldRom.aromMin}, "
@@ -93,23 +95,29 @@ private int forwardReversals = 0;
         InitializeAssessment();
     }
 
-public void InitializeAssessment()
+    public void InitializeAssessment()
     {
         // Disable control.
         PlutoComm.setControlType("NONE");
 
-        // Disble the button to move to the next assessment.
+        // Disable the button to move to the next assessment.
         nextButton.SetActive(false);
+        
+        // Reset AROM confirmed flag
+        aromConfirmed = false;
 
         // Reset image color
         if (aromLockedImage != null)
-            // aromLockedImage.color = Color.white;
+            aromLockedImage.color = Color.white;
 
         // Update the min and max values.
-        angLimit = AppData.Instance.selectedMechanism.IsMechanism("HOC") ? PlutoComm.CALIBANGLE[PlutoComm.mechanism] +10.0f: PlutoComm.MECHOFFSETVALUE[PlutoComm.mechanism]+10.0f;
+        angLimit = AppData.Instance.selectedMechanism.IsMechanism("HOC") ? PlutoComm.CALIBANGLE[PlutoComm.mechanism] + 10.0f : PlutoComm.MECHOFFSETVALUE[PlutoComm.mechanism] + 10.0f;
         aromSlider.Setup(-angLimit, angLimit, AppData.Instance.selectedMechanism.oldRom.aromMin, AppData.Instance.selectedMechanism.oldRom.aromMax);
-        aromSlider.minAng = 0;
-        aromSlider.maxAng = 0;
+        
+        // Initialize min and max to current position, not 0
+        float startAngle = PlutoComm.angle;
+        aromSlider.minAng = startAngle;
+        aromSlider.maxAng = startAngle;
 
         // Update central text.
         cText.gameObject.SetActive(AppData.Instance.selectedMechanism.IsMechanism("HOC"));
@@ -123,7 +131,7 @@ public void InitializeAssessment()
         // Set the state to INIT.
         _state = AssessStates.INIT;
         
-// Attach callback for PLUTO button release.
+        // Attach callback for PLUTO button release.
         PlutoComm.OnButtonReleased += OnPlutoButtonReleased;
 
         // Attach callback for therapist set toggle
@@ -132,6 +140,7 @@ public void InitializeAssessment()
             therapistSetToggle.onValueChanged.AddListener(OnTherapistSetToggleChanged);
             therapistSetToggle.isOn = false;
             therapistSetsRange = false;
+            therapistSetToggle.interactable = true; // Enable initially
         }
 
         UpdateStatusText();
@@ -182,74 +191,73 @@ public void InitializeAssessment()
         }
     }
 
-void runaAssessmentStateMachine()
+    void runaAssessmentStateMachine()
     {
         CurrPositioncursor.SetActive(true);
         CurrPositioncursorHoc.SetActive(AppData.Instance.selectedMechanism.IsMechanism("HOC"));
         switch (_state)
         {
             case AssessStates.INIT:
-                startButton.SetActive(true);
+                startButton.SetActive(false);
 
-                // Only respond to button press in INIT state
                 if (isButtonPressed || Input.GetKeyDown(KeyCode.Return))
                 {
                     startAssessment();
                     isButtonPressed = false;
                 }
-                relaxText.text = FormatRelaxText(AppData.Instance.selectedMechanism.oldRom.promMin, AppData.Instance.selectedMechanism.oldRom.promMax);
+                relaxText.text = FormatRelaxText(AppData.Instance.selectedMechanism.oldRom.promMin, AppData.Instance.selectedMechanism.oldRom.promMax)
+                    + "\n\nPress PLUTO button to start";
                 break;
+
             case AssessStates.ASSESS:
                 TrackAROMWithFeedback();
                 _tmin = aromSlider.minAng;
                 _tmax = aromSlider.maxAng;
-                startButton.SetActive(false);
 
-                // Show current exploration status
-                float assessMin = aromSlider.minAng;
-                float assessMax = aromSlider.maxAng;
-                float assessDisplayMin = AppData.Instance.selectedMechanism.IsMechanism("HOC") ? ConvertToCM(assessMin) : assessMin;
-                float assessDisplayMax = AppData.Instance.selectedMechanism.IsMechanism("HOC") ? ConvertToCM(assessMax) : assessMax;
-                string assessUnit = AppData.Instance.selectedMechanism.IsMechanism("HOC") ? "cm" : "°";
-                string assessDirectionStatus = $"Max {forwardReversals}/2 | Min {backwardReversals}/2";
+                startButton.SetActive(false);
+                string unit = AppData.Instance.selectedMechanism.IsMechanism("HOC") ? "cm" : "°";
+                float displayMin = AppData.Instance.selectedMechanism.IsMechanism("HOC") ? ConvertToCM(aromSlider.minAng) : aromSlider.minAng;
+                float displayMax = AppData.Instance.selectedMechanism.IsMechanism("HOC") ? ConvertToCM(aromSlider.maxAng) : aromSlider.maxAng;
 
                 relaxText.text = $"Exploring AROM\n"
-                    + $"Min: {assessDisplayMin:F1}{assessUnit} | Max: {assessDisplayMax:F1}{assessUnit}\n"
-                    + $"Reach both points 2x: {assessDirectionStatus}";
+                    + $"Min: {displayMin:F1}{unit} | Max: {displayMax:F1}{unit}\n"
+                    + $"Range: {(displayMax - displayMin):F1}{unit}\n"
+                    + "Press PLUTO button to confirm";
 
-                // In therapist mode, skip movement requirement; otherwise require 2x touches
-                bool bothPointsReached2x = therapistSetsRange || (forwardReversals >= 2 && backwardReversals >= 2);
-                // nextButton.SetActive(bothPointsReached2x);
-
-                // Only transition on button press if criteria is met
+                // Transition to AROM_LOCKED when button pressed
                 if (isButtonPressed || Input.GetKeyDown(KeyCode.Return))
                 {
-                    if (bothPointsReached2x)
-                    {
-                        _state = AssessStates.AROM_LOCKED;
-                        aromSlider.UpdateMinMaxvalues = false;
-                    }
+                    _state = AssessStates.AROM_LOCKED;
+                    aromSlider.UpdateMinMaxvalues = false;
                     isButtonPressed = false;
+                    aromConfirmed = true; // Mark AROM as confirmed
+                    
+                    // DISABLE therapist toggle after AROM is confirmed
+                    if (therapistSetToggle != null)
+                    {
+                        therapistSetToggle.interactable = false;
+                    }
+                    
+                    AppLogger.LogInfo($"AROM assessment complete - Range: {displayMin:F1}{unit} to {displayMax:F1}{unit}");
                 }
                 break;
+
             case AssessStates.AROM_LOCKED:
                 startButton.SetActive(false);
 
-                float currentMin = aromSlider.minAng;
-                float currentMax = aromSlider.maxAng;
-                string unit = AppData.Instance.selectedMechanism.IsMechanism("HOC") ? "cm" : "°";
-                float displayMin = AppData.Instance.selectedMechanism.IsMechanism("HOC") ? ConvertToCM(currentMin) : currentMin;
-                float displayMax = AppData.Instance.selectedMechanism.IsMechanism("HOC") ? ConvertToCM(currentMax) : currentMax;
+                float currentMin = _tmin;
+                float currentMax = _tmax;
+                string unit2 = AppData.Instance.selectedMechanism.IsMechanism("HOC") ? "cm" : "°";
+                float displayMin2 = AppData.Instance.selectedMechanism.IsMechanism("HOC") ? ConvertToCM(currentMin) : currentMin;
+                float displayMax2 = AppData.Instance.selectedMechanism.IsMechanism("HOC") ? ConvertToCM(currentMax) : currentMax;
 
-                // Track patient reaching both endpoints after AROM is locked
+                // Track patient reaching both set endpoints
                 TrackPostConfirmationReach(currentMin, currentMax);
 
-                // Check if both directions were reached (2 times in ASSESS) or therapist is setting the range
-                bool bothDirectionsReached = therapistSetsRange || (forwardReversals >= 2 && backwardReversals >= 2);
-                // In AROM_LOCKED state, check if patient can reach both points just once (1 time each)
+                // Check if patient can reach both set points (therapist mode skips this)
                 bool bothPointsReachedPostConfirm = therapistSetsRange || (postConfirmForwardReversals >= 1 && postConfirmBackwardReversals >= 1);
 
-                if (bothDirectionsReached && bothPointsReachedPostConfirm)
+                if (bothPointsReachedPostConfirm)
                 {
                     // Green/blue background color when ready to proceed
                     if (aromLockedImage != null)
@@ -275,14 +283,13 @@ void runaAssessmentStateMachine()
                     if (jointAngleHoc != null)
                         jointAngleHoc.color = Color.white;
 
-                    feedbackText.text="";
-                    directionArrow.text="";
+                    feedbackText.text = "Press PLUTO button to proceed";
+                    directionArrow.text = "";
                     string confirmMsg = therapistSetsRange ? "Therapist-Guided Mode" : "AROM Confirmed!";
                     relaxText.text = $"{confirmMsg}\n"
-                        + $"Min: {displayMin:F1}{unit} | Max: {displayMax:F1}{unit}\n"
-                        + $"Range: {(displayMax - displayMin):F1}{unit}\n"
-                        + "Press FINISH";
-                    nextButton.SetActive(true);
+                        + $"Min: {displayMin2:F1}{unit2} | Max: {displayMax2:F1}{unit2}\n"
+                        + $"Range: {(displayMax2 - displayMin2):F1}{unit2}";
+                    nextButton.SetActive(false); // Hidden - use PLUTO button instead
                 }
                 else
                 {
@@ -290,66 +297,51 @@ void runaAssessmentStateMachine()
                     if (aromLockedImage != null)
                         aromLockedImage.color = new Color(1f, 0.65f, 0f); // Orange
 
-                    // Text colors: dark/black for contrast with orange background
+                    // Text colors: white for visibility
                     if (relaxText != null)
-                        relaxText.color = Color.black;
+                        relaxText.color = Color.white;
                     if (feedbackText != null)
-                        feedbackText.color = Color.black;
-                    if (directionArrow != null)
-                        directionArrow.color = Color.black;
-                    if (lText != null)
-                        lText.color = Color.black;
-                    if (rText != null)
-                        rText.color = Color.black;
-                    if (insText != null)
-                        insText.color = Color.black;
-                    if (cText != null)
-                        cText.color = Color.black;
-                    if (jointAngle != null)
-                        jointAngle.color = Color.black;
-                    if (jointAngleHoc != null)
-                        jointAngleHoc.color = Color.black;
+                        feedbackText.color = Color.yellow;
 
-                    // Check which specific point is missing (initial or post-confirmation)
-                    bool initialForwardReached = forwardReversals >= 2;
-                    bool initialBackwardReached = backwardReversals >= 2;
-                    bool postForwardReached = postConfirmForwardReversals >= 2;
-                    bool postBackwardReached = postConfirmBackwardReversals >= 2;
+                    // Show which point(s) still need to be reached
+                    bool minReached = postConfirmBackwardReversals >= 1;
+                    bool maxReached = postConfirmForwardReversals >= 1;
 
                     string instruction;
                     if (therapistSetsRange)
-                        instruction = "Therapist-guided mode";
-                    else if (!initialForwardReached || !initialBackwardReached)
-                        instruction = $"Reach both points 2x each: Max {forwardReversals}/2 | Min {backwardReversals}/2";
-                    else if (!postForwardReached && !postBackwardReached)
-                        instruction = $"Confirm by reaching both points 2x again: Max {postConfirmForwardReversals}/2 | Min {postConfirmBackwardReversals}/2";
-                    else if (postForwardReached && !postBackwardReached)
-                        instruction = $"Reach Min Point again {postConfirmBackwardReversals}/1 <--";
-                    else if (!postForwardReached && postBackwardReached)
-                        instruction = $"Reach Max Point again {postConfirmForwardReversals}/1 -->";
+                        instruction = "Therapist-guided mode - Ready to proceed";
+                    else if (!minReached && !maxReached)
+                        instruction = $"Reach both points\nMin: {postConfirmBackwardReversals}/1 | Max: {postConfirmForwardReversals}/1";
+                    else if (!minReached && maxReached)
+                        instruction = $"Reach MIN point: {postConfirmBackwardReversals}/1";
+                    else if (minReached && !maxReached)
+                        instruction = $"Reach MAX point: {postConfirmForwardReversals}/1";
                     else
-                        instruction = "Keep moving both ways";
+                        instruction = "Ready - Press PLUTO button to proceed";
 
-                    relaxText.text = $"AROM Not Complete\n"
-                        + $"Min: {displayMin:F1}{unit} | Max: {displayMax:F1}{unit}\n"
+                    relaxText.text = $"Confirming AROM\n"
+                        + $"Min: {displayMin2:F1}{unit2} | Max: {displayMax2:F1}{unit2}\n"
+                        + $"Range: {(displayMax2 - displayMin2):F1}{unit2}\n\n"
                         + instruction;
 
-                    feedbackText.text="";
-                    directionArrow.text="";
+                    feedbackText.text = minReached && maxReached ? "Press PLUTO button to proceed" : "";
+                    directionArrow.text = "";
                     nextButton.SetActive(false);
                 }
 
-                // Only allow proceed if criteria met
+                // Only allow proceed if both points reached
                 if (isButtonPressed || Input.GetKeyDown(KeyCode.Return))
                 {
-                    if (bothDirectionsReached && bothPointsReachedPostConfirm)
+                    if (bothPointsReachedPostConfirm)
                     {
                         OnNextButtonClick();
                         nextButton.SetActive(false);
                         DisablearomGameObjects();
+                        feedbackText.text = "";
+
                         // Reset image color for next time
-                        if (aromLockedImage != null)
-                            aromLockedImage.color = new Color(0, 55, 52, 1);
+                        // if (aromLockedImage != null)
+                            // aromLockedImage.color = new Color(0, 55, 52, 1);
                     }
                     // Always clear button press flag after handling it
                     isButtonPressed = false;
@@ -358,26 +350,24 @@ void runaAssessmentStateMachine()
         }
     }
 
-public void OnRedoAromClick()
+    public void OnRedoAromClick()
     {
         _state = AssessStates.INIT;
         isButtonPressed = false;
+        aromConfirmed = false;
 
         InitializeAssessment();
 
         UpdateStatusText();
         panelControl.SelectAROM();
         AppData.Instance.selectedMechanism.ResetPromValues();
-        
-        // Reset image color
-        if (aromLockedImage != null)
-            aromLockedImage.color = Color.white;
 
-        // Reset therapist toggle
+        // Reset therapist toggle and re-enable it
         if (therapistSetToggle != null)
         {
             therapistSetToggle.isOn = false;
             therapistSetsRange = false;
+            therapistSetToggle.interactable = true; // Re-enable for redo
         }
         SceneManager.LoadScene(SceneManager.GetActiveScene().name);
     }
@@ -399,18 +389,18 @@ public void OnRedoAromClick()
         OnSaveClick();
         panelControl.SelectpROM();
         DisablearomGameObjects();
-
     }
+    
     public void OnrestartButtonClick()
     {
         SceneManager.LoadScene(SceneManager.GetActiveScene().name);
     }
 
-public void OnSaveClick()
+    public void OnSaveClick()
     {
         _tmin = (aromSlider.minAng < -angLimit) ? -angLimit : aromSlider.minAng;
         _tmax = (aromSlider.maxAng > angLimit) ? angLimit : aromSlider.maxAng;
-// Update new PROM
+        // Update new PROM
         AppData.Instance.selectedMechanism.SetNewAromValues(_tmin, _tmax);
         AppData.Instance.selectedMechanism.SetAromTherapistSet(therapistSetsRange);
         nextButton.SetActive(false);
@@ -420,7 +410,7 @@ public void OnSaveClick()
         
         // Reset image color
         if (aromLockedImage != null)
-            aromLockedImage.color =  new Color(0,55,52,1);
+            aromLockedImage.color = new Color(0, 55, 52, 1);
     }
 
     private string FormatRelaxText(float min, float max)
@@ -430,28 +420,11 @@ public void OnSaveClick()
             $"Prev AROM: {(int)min} : {(int)max} ({(int)(max - min)}°)";
     }
 
-    // public void startAssessment()
-    // {
-    //     _state = AssessStates.ASSESS;
-    //     aromSlider.minAng = 0;
-    //     aromSlider.maxAng = 0;
-    //     aromSlider.startAssessment(PlutoComm.angle);
-    //     aromSlider.UpdateMinMaxvalues = true;
-    // }
-
-public void startAssessment()
+    public void startAssessment()
     {
         _state = AssessStates.ASSESS;
 
         float startAngle = PlutoComm.angle;
-
-        lastAngle = startAngle;
-        forwardLimit = startAngle;
-        backwardLimit = startAngle;
-        lastDirection = 0;
-
-        forwardReversals = 0;
-        backwardReversals = 0;
 
         // Reset post-confirmation tracking
         postConfirmForwardReversals = 0;
@@ -459,135 +432,81 @@ public void startAssessment()
         lockedMinPoint = 0f;
         lockedMaxPoint = 0f;
 
-        // Initialize threshold to minimum
-        directionThreshold = THRESHOLD_MIN;
-
+        // Initialize limits to current position (not 0)
+        forwardLimit = startAngle;
+        backwardLimit = startAngle;
+        
         aromSlider.minAng = startAngle;
         aromSlider.maxAng = startAngle;
 
         aromSlider.startAssessment(startAngle);
         aromSlider.UpdateMinMaxvalues = true;
+
+        AppLogger.LogInfo("AROM assessment started - Patient exploring ROM");
     }
 
-void TrackAROMWithFeedback()
-{
-    float currentAngle = PlutoComm.angle;
-    float delta = currentAngle - lastAngle;
-
-    if (Mathf.Abs(delta) < directionThreshold)
-        return;
-
-    float currentDirection = Mathf.Sign(delta);
-
-    // ===== DIRECTION UI =====
-    if (directionArrow != null)
-        directionArrow.text = currentDirection > 0 ? "→" : "←";
-
-    // ===== REVERSAL DETECTION =====
-    if (lastDirection != 0 && currentDirection != lastDirection)
+    void TrackAROMWithFeedback()
     {
-        if (lastDirection > 0)
+        float currentAngle = PlutoComm.angle;
+        float delta = currentAngle - lastAngle;
+
+        if (Mathf.Abs(delta) < directionThreshold)
+            return;
+
+        float currentDirection = Mathf.Sign(delta);
+
+        // Update display direction
+        if (directionArrow != null)
+            directionArrow.text = currentDirection > 0 ? "→" : "←";
+
+        // Track min and max as patient moves (updates dynamically)
+        if (currentDirection > 0 && currentAngle > forwardLimit)
         {
-            forwardLimit = lastAngle;
-            forwardReversals++;
+            forwardLimit = currentAngle;
         }
-        else
+        else if (currentDirection < 0 && currentAngle < backwardLimit)
         {
-            backwardLimit = lastAngle;
-            backwardReversals++;
+            backwardLimit = currentAngle;
+        }
+
+        lastAngle = currentAngle;
+        lastDirection = currentDirection;
+
+        // Update slider display with tracked limits (not starting from 0)
+        aromSlider.minAng = backwardLimit;
+        aromSlider.maxAng = forwardLimit;
+        aromSlider.SliderMin.setSliderVal(backwardLimit);
+        aromSlider.SliderMax.setSliderVal(forwardLimit);
+
+        // Update adaptive threshold
+        float currentRange = forwardLimit - backwardLimit;
+        directionThreshold = Mathf.Clamp(currentRange * THRESHOLD_PERCENT, THRESHOLD_MIN, THRESHOLD_MAX);
+    }
+
+    void TrackPostConfirmationReach(float currentMin, float currentMax)
+    {
+        float currentAngle = PlutoComm.angle;
+
+        // Store locked points on first entry
+        if (postConfirmForwardReversals == 0 && postConfirmBackwardReversals == 0)
+        {
+            lockedMinPoint = currentMin;
+            lockedMaxPoint = currentMax;
+        }
+
+        // Check if patient has reached the locked min point (one time)
+        if (currentAngle <= lockedMinPoint && postConfirmBackwardReversals < 1)
+        {
+            postConfirmBackwardReversals++;
+        }
+
+        // Check if patient has reached the locked max point (one time)
+        if (currentAngle >= lockedMaxPoint && postConfirmForwardReversals < 1)
+        {
+            postConfirmForwardReversals++;
         }
     }
-
-    lastDirection = currentDirection;
-    lastAngle = currentAngle;
-
-    // ===== UPDATE AROM RANGE =====
-    aromSlider.minAng = backwardLimit;
-    aromSlider.maxAng = forwardLimit;
-
-    // Directly update the slider visuals
-    aromSlider.SliderMin.setSliderVal(backwardLimit);
-    aromSlider.SliderMax.setSliderVal(forwardLimit);
-
-    // ===== UPDATE ADAPTIVE THRESHOLD =====
-    float currentRange = forwardLimit - backwardLimit;
-    directionThreshold = Mathf.Clamp(currentRange * THRESHOLD_PERCENT, THRESHOLD_MIN, THRESHOLD_MAX);
-
-    // ===== REAL-TIME FEEDBACK =====
-    UpdateRealtimeFeedback(currentDirection, currentAngle);
-}
-
-void TrackPostConfirmationReach(float currentMin, float currentMax)
-{
-    // Only track post-confirmation reaches if we're in AROM_LOCKED state
-    // Store locked points on first entry
-    if (postConfirmForwardReversals == 0 && postConfirmBackwardReversals == 0)
-    {
-        lockedMinPoint = currentMin;
-        lockedMaxPoint = currentMax;
-    }
-
-    float currentAngle = PlutoComm.angle;
-
-    // Check if patient has moved to/beyond the locked min point (backward direction)
-    // Allow up to 2 reaches
-    if (currentAngle <= lockedMinPoint && postConfirmBackwardReversals < 2)
-    {
-        postConfirmBackwardReversals++;
-    }
-
-    // Check if patient has moved to/beyond the locked max point (forward direction)
-    // Allow up to 2 reaches
-    if (currentAngle >= lockedMaxPoint && postConfirmForwardReversals < 2)
-    {
-        postConfirmForwardReversals++;
-    }
-}
-void UpdateRealtimeFeedback(float direction, float currentAngle)
-{
-    if (feedbackText == null) return;
-
-    float forwardGap = Mathf.Abs(forwardLimit - currentAngle);
-    float backwardGap = Mathf.Abs(currentAngle - backwardLimit);
-    string unit = AppData.Instance.selectedMechanism.IsMechanism("HOC") ? "cm" : "°";
-
-    // Check which points are reached (need 2 reaches each)
-    bool forwardReached = forwardReversals >= 2;
-    bool backwardReached = backwardReversals >= 2;
-
-    // Both directions reached 2x each
-    if (forwardReached && backwardReached)
-    {
-        feedbackText.text = "Both points reached 2x!\nPress button to confirm";
-        return;
-    }
-
-    // Guide to unreached direction
-    if (direction > 0) // moving forward (positive direction)
-    {
-        if (forwardReached && !backwardReached)
-            feedbackText.text = $"Max reached {forwardReversals}/2!\nNow reach min {backwardReversals}/2 <--";
-        else if (!forwardReached)
-            feedbackText.text = forwardGap < 5f ? $"Good! Go back {forwardReversals}/2 <--" : $"Go forward {forwardReversals}/2 -->";
-        else
-            feedbackText.text = "Keep oscillating!";
-    }
-    else // moving backward (negative direction)
-    {
-        if (backwardReached && !forwardReached)
-            feedbackText.text = $"Min reached {backwardReversals}/2!\nNow reach max {forwardReversals}/2 -->";
-        else if (!backwardReached)
-            feedbackText.text = backwardGap < 5f ? $"Good! Go forward {backwardReversals}/2 -->" : $"Go backward {backwardReversals}/2 <--";
-        else
-            feedbackText.text = "Keep oscillating!";
-    }
-
-    // Small range warning
-    if (forwardReached && backwardReached && Mathf.Abs(forwardLimit - backwardLimit) < 10f)
-    {
-        feedbackText.text = "Try wider range!";
-    }
-}
+    
     private void UpdateStatusText()
     {
         if (AppData.Instance.selectedMechanism.IsMechanism("HOC") == false)
